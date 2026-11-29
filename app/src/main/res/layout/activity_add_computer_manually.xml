@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B1016"
+    android:background="#000000"
     tools:context=".preferences.AddComputerManually">
 
     <LinearLayout
@@ -43,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:preferKeepClear="true"
                 android:text="@string/title_add_pc"
-                android:textColor="#F5F8FC"
+                android:textColor="#FFFFFF"
                 android:textSize="20sp"
                 android:textStyle="bold" />
 
@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="@string/subtitle_add_pc"
-                android:textColor="#8FA0B2"
+                android:textColor="#8E8E93"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
@@ -83,7 +83,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/add_pc_host_label"
-                android:textColor="#DCE6F1"
+                android:textColor="#E5E5EA"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -100,8 +100,8 @@
                 android:paddingEnd="16dp"
                 android:preferKeepClear="true"
                 android:singleLine="true"
-                android:textColor="#F5F8FC"
-                android:textColorHint="#6F8091"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#8E8E93"
                 android:textSize="16sp">
 
                 <requestFocus />
@@ -112,7 +112,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="@string/add_pc_host_helper"
-                android:textColor="#8FA0B2"
+                android:textColor="#8E8E93"
                 android:textSize="12sp" />
 
             <Button
@@ -127,7 +127,7 @@
                 android:stateListAnimator="@null"
                 android:text="@android:string/ok"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
+                android:textColor="@color/menu_on_accent"
                 android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>

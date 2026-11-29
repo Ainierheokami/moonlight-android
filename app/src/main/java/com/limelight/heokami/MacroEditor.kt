@@ -241,7 +241,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
                 context.getString(R.string.macro_editor_action_count, actions.size)
             }
             textSize = 13f
-            setTextColor(Color.parseColor(if (actions.isEmpty()) "#B8C4D2" else "#9DAEC0"))
+            setTextColor(Color.parseColor(if (actions.isEmpty()) "#AEAEB2" else "#98989D"))
             gravity = if (actions.isEmpty()) android.view.Gravity.CENTER else android.view.Gravity.START
             setPadding(dp(4), dp(if (actions.isEmpty()) 44 else 4), dp(4), dp(if (actions.isEmpty()) 44 else 12))
         }
@@ -338,13 +338,13 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
         val fastKeyDownUpCheckBox = CheckBox(context).apply {
             text = context.getString(R.string.macro_editor_fast_key_down_up)
             isChecked = fastKeyDownAndUp
-            setTextColor(Color.parseColor("#DCE6F1"))
+            setTextColor(Color.parseColor("#E5E5EA"))
         }
 
         val fastHotKeyCheckBox = CheckBox(context).apply {
             text = context.getString(R.string.macro_editor_fast_hot_key)
             isChecked = fastHotKey
-            setTextColor(Color.parseColor("#DCE6F1"))
+            setTextColor(Color.parseColor("#E5E5EA"))
         }
 
         fastKeyDownUpCheckBox.setOnClickListener {
@@ -414,9 +414,9 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
                 addTab(newTab().setText(type.getDisplayName(context)))
             }
             tabMode = TabLayout.MODE_SCROLLABLE
-            setTabTextColors(Color.parseColor("#9DAEC0"), Color.parseColor("#F5F8FC"))
-            setSelectedTabIndicatorColor(Color.parseColor("#6ACBFF"))
-            setBackgroundColor(Color.parseColor("#151C25"))
+            setTabTextColors(Color.parseColor("#98989D"), Color.parseColor("#FFFFFF"))
+            setSelectedTabIndicatorColor(Color.parseColor("#AEAEB2"))
+            setBackgroundColor(Color.parseColor("#1C1C1E"))
         }
         // 设置 TabLayout 的监听器
         tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
@@ -513,7 +513,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
 
         hintTextView = TextView(context).apply {
             textSize = 12f
-            setTextColor(Color.parseColor("#9DAEC0"))
+            setTextColor(Color.parseColor("#98989D"))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT

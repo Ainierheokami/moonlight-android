@@ -17,7 +17,7 @@
         android:maxLines="1"
         android:paddingStart="8dp"
         android:paddingEnd="12dp"
-        android:textColor="#DCE6F1"
+        android:textColor="#E5E5EA"
         android:textSize="14sp" />
 
     <Button
@@ -30,7 +30,7 @@
         android:stateListAnimator="@null"
         android:text="@string/edit_button"
         android:textAllCaps="false"
-        android:textColor="#DCE6F1"
+        android:textColor="#E5E5EA"
         android:textSize="13sp" />
 
     <Button

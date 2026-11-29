@@ -26,7 +26,7 @@
             android:maxLines="4"
             android:maxWidth="520dp"
             android:lineSpacingExtra="2dp"
-            android:textColor="#F5F8FC"
+            android:textColor="#FFFFFF"
             android:textSize="14sp" />
 
         <TextView
@@ -37,7 +37,7 @@
             android:maxWidth="520dp"
             android:visibility="gone"
             android:text="@string/app_toast_copy_hint"
-            android:textColor="#B3C0CE"
+            android:textColor="#C7C7CC"
             android:textSize="12sp" />
     </LinearLayout>
 </LinearLayout>

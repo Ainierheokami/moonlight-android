@@ -325,7 +325,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             val presetColors = intArrayOf(
                 Color.parseColor("#FFFFFFFF"), Color.parseColor("#FF000000"), Color.parseColor("#FFFF0000"), Color.parseColor("#FF00FF00"), Color.parseColor("#FF0000FF"),
                 Color.parseColor("#FFFFFF00"), Color.parseColor("#FF00FFFF"), Color.parseColor("#FFFF00FF"), Color.parseColor("#FF888888"), Color.parseColor("#FF444444"),
-                Color.parseColor("#FF2196F3"), Color.parseColor("#FF4CAF50"), Color.parseColor("#FFF44336"), Color.parseColor("#FFFF9800"), Color.parseColor("#FF9C27B0")
+                Color.parseColor("#FF8E8E93"), Color.parseColor("#FF4CAF50"), Color.parseColor("#FFF44336"), Color.parseColor("#FFFF9800"), Color.parseColor("#FF9C27B0")
             )
             for (c in presetColors) {
                 paletteGrid.addView(View(context).apply {
@@ -580,7 +580,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             })
             parent.addView(TextView(context).apply {
                 text = summary
-                setTextColor(Color.parseColor("#FF9CA3AF"))
+                setTextColor(Color.parseColor("#FFAEAEB2"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setPadding(0, dp(2), 0, dp(2))
             })
@@ -708,7 +708,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
         addLabeledNumberFieldTo(behaviorSection, context.getString(R.string.virtual_keyboard_menu_edge_reveal_touch_size), context.getString(R.string.virtual_keyboard_menu_edge_reveal_touch_size_summary), edgeRevealTouchSizeEdit)
         behaviorSection.addView(TextView(context).apply {
             text = context.getString(R.string.virtual_keyboard_menu_edge_hot_zone_preview_summary)
-            setTextColor(Color.parseColor("#FF9CA3AF"))
+            setTextColor(Color.parseColor("#FFAEAEB2"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(0, dp(6), 0, 0)
         })

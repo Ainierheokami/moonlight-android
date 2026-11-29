@@ -27,7 +27,7 @@ class HostFileSaver(
     class SizeMismatchException(message: String) : IOException(message)
 
     fun interface Progress {
-        fun onProgress(loaded: Long, total: Long, filesDone: Int, fileCount: Int)
+        fun onProgress(loaded: Long, total: Long, filesDone: Int, fileCount: Int, current: String?)
     }
 
     @Volatile private var cancelled = false
@@ -48,7 +48,7 @@ class HostFileSaver(
         var loaded = 0L
         var filesDone = 0
         val fileCount = offer.fileCount
-        progress.onProgress(0, offer.totalSize, 0, fileCount)
+        progress.onProgress(0, offer.totalSize, 0, fileCount, null)
 
         offer.entries.forEachIndexed { index, entry ->
             checkCancelled()
@@ -75,7 +75,7 @@ class HostFileSaver(
                 context.contentResolver.openOutputStream(file.uri, "w").use { out ->
                     if (out == null) throw IOException("Cannot write $name")
                     download(offer, index, entry, out) { written ->
-                        progress.onProgress(base + written, offer.totalSize, filesDone, fileCount)
+                        progress.onProgress(base + written, offer.totalSize, filesDone, fileCount, entry.path)
                     }
                 }
             } catch (e: Exception) {
@@ -84,7 +84,7 @@ class HostFileSaver(
             }
             loaded = base + entry.size
             filesDone++
-            progress.onProgress(loaded, offer.totalSize, filesDone, fileCount)
+            progress.onProgress(loaded, offer.totalSize, filesDone, fileCount, entry.path)
         }
         return filesDone
     }

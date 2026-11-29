@@ -2135,7 +2135,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // A custom view so the countdown text can be updated every second.
         idleWarningText = new TextView(this);
         idleWarningText.setText(message);
-        idleWarningText.setTextColor(0xFFB8C4D2);
+        idleWarningText.setTextColor(0xFFAEAEB2);
         idleWarningText.setTextSize(15);
         idleWarningDialog = new com.limelight.utils.OverlayAlertDialog.Builder(this)
                 .setTitle(R.string.idle_disconnect_warning_title)

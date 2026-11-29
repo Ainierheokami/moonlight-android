@@ -6,7 +6,7 @@
             <stroke
                 android:width="1dp"
                 android:color="#D55F76" />
-            <corners android:radius="7dp" />
+            <corners android:radius="12dp" />
         </shape>
     </item>
     <item>
@@ -15,7 +15,7 @@
             <stroke
                 android:width="1dp"
                 android:color="#66303D" />
-            <corners android:radius="7dp" />
+            <corners android:radius="12dp" />
         </shape>
     </item>
 </selector>

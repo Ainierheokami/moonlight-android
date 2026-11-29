@@ -1,23 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Design tokens shared by the game menu, its tool box and the menu-style editors. They match the
-     palette the app dialogs already use (modern_dialog_*), so the menu no longer looks like a
-     different app: slate surfaces, one blue accent, a single red for destructive actions. -->
+<!-- Design tokens shared by the game menu, its tool box, the dialogs and the menu-style editors:
+     black, white and greys in the manner of iOS dark mode. The accent is white (black text on it); red is
+     used only for the text of destructive actions. -->
 <resources>
-    <color name="menu_surface">#151C25</color>
-    <color name="menu_surface_raised">#202A36</color>
-    <color name="menu_surface_pressed">#2C3949</color>
-    <color name="menu_stroke">#334253</color>
-    <color name="menu_stroke_strong">#46586C</color>
-    <color name="menu_accent">#1AA7EC</color>
-    <color name="menu_accent_pressed">#1588C7</color>
-    <color name="menu_accent_tint">#143349</color>
-    <color name="menu_text_primary">#F5F8FC</color>
-    <color name="menu_text_secondary">#B8C4D2</color>
-    <color name="menu_text_muted">#8FA3B8</color>
-    <color name="menu_danger">#E5484D</color>
-    <color name="menu_danger_pressed">#C03338</color>
+    <color name="menu_surface">#1C1C1E</color>
+    <color name="menu_surface_raised">#2C2C2E</color>
+    <color name="menu_surface_pressed">#3A3A3C</color>
+    <color name="menu_stroke">#38383A</color>
+    <color name="menu_stroke_strong">#545458</color>
+    <color name="menu_accent">#FFFFFF</color>
+    <color name="menu_accent_pressed">#D1D1D6</color>
+    <color name="menu_accent_tint">#2C2C2E</color>
+    <color name="menu_text_primary">#FFFFFF</color>
+    <color name="menu_text_secondary">#AEAEB2</color>
+    <color name="menu_text_muted">#8E8E93</color>
+    <color name="menu_danger">#2C2C2E</color>
+    <color name="menu_danger_pressed">#3A3A3C</color>
+    <!-- Destructive actions (disconnect) keep red, as text only, the way iOS marks them. -->
+    <color name="menu_danger_text">#FF453A</color>
+    <!-- Text and icons on the accent (white) fill: selected tabs, primary buttons. -->
+    <color name="menu_on_accent">#000000</color>
     <color name="menu_scrim">#99000000</color>
 
-    <dimen name="menu_card_radius">16dp</dimen>
-    <dimen name="menu_item_radius">10dp</dimen>
+    <dimen name="menu_card_radius">22dp</dimen>
+    <dimen name="menu_item_radius">14dp</dimen>
 </resources>

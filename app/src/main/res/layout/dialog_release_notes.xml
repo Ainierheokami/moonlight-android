@@ -13,7 +13,7 @@
         android:id="@+id/dialogTitleText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#F5F8FC"
+        android:textColor="#FFFFFF"
         android:textSize="20sp"
         android:textStyle="bold" />
 
@@ -23,7 +23,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:lineSpacingExtra="2dp"
-        android:textColor="#8FA3B8"
+        android:textColor="#8E8E93"
         android:textSize="13sp" />
 
     <com.limelight.utils.MaxHeightScrollView
@@ -39,7 +39,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:lineSpacingExtra="3dp"
-            android:textColor="#D5DEE8"
+            android:textColor="#E5E5EA"
             android:textIsSelectable="true"
             android:textSize="15sp" />
     </com.limelight.utils.MaxHeightScrollView>
@@ -64,7 +64,7 @@
             android:stateListAnimator="@null"
             android:text="@string/help"
             android:textAllCaps="false"
-            android:textColor="#DCE6F1"
+            android:textColor="#E5E5EA"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -80,7 +80,7 @@
             android:paddingEnd="18dp"
             android:stateListAnimator="@null"
             android:textAllCaps="false"
-            android:textColor="#DCE6F1"
+            android:textColor="#E5E5EA"
             android:textSize="14sp"
             android:textStyle="bold"
             android:visibility="gone" />
@@ -98,7 +98,7 @@
             android:stateListAnimator="@null"
             android:text="@android:string/ok"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/menu_on_accent"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>

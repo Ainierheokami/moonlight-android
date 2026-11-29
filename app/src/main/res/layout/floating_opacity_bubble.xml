@@ -24,14 +24,14 @@
         android:layout_marginEnd="6dp"
         android:layout_weight="1"
         android:contentDescription="@string/vk_float_opacity"
-        android:progressTint="#1AA7EC"
-        android:thumbTint="#1AA7EC" />
+        android:progressTint="#FFFFFF"
+        android:thumbTint="#FFFFFF" />
 
     <TextView
         android:id="@+id/opacity_value"
         android:layout_width="40dp"
         android:layout_height="wrap_content"
         android:gravity="end"
-        android:textColor="#F5F8FC"
+        android:textColor="#FFFFFF"
         android:textSize="12sp" />
 </LinearLayout>

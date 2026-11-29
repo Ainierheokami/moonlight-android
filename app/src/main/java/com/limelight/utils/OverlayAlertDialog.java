@@ -116,7 +116,7 @@ public final class OverlayAlertDialog implements DialogInterface {
         if (!TextUtils.isEmpty(builder.title)) {
             TextView title = new TextView(activity);
             title.setText(builder.title);
-            title.setTextColor(Color.rgb(245, 248, 252));
+            title.setTextColor(Color.rgb(255, 255, 255));
             title.setTextSize(20);
             title.setTypeface(null, Typeface.BOLD);
             card.addView(title, new LinearLayout.LayoutParams(
@@ -127,7 +127,7 @@ public final class OverlayAlertDialog implements DialogInterface {
         if (!TextUtils.isEmpty(builder.message)) {
             TextView message = new TextView(activity);
             message.setText(builder.message);
-            message.setTextColor(Color.rgb(184, 196, 210));
+            message.setTextColor(Color.rgb(174, 174, 178));
             message.setTextSize(15);
             message.setLineSpacing(dp(2), 1.0f);
             LinearLayout.LayoutParams messageParams = new LinearLayout.LayoutParams(
@@ -191,7 +191,7 @@ public final class OverlayAlertDialog implements DialogInterface {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 TextView view = (TextView) super.getView(position, convertView, parent);
-                view.setTextColor(Color.rgb(220, 230, 241));
+                view.setTextColor(Color.rgb(229, 229, 234));
                 view.setTextSize(15);
                 view.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
                 view.setMinHeight(dp(48));
@@ -203,7 +203,7 @@ public final class OverlayAlertDialog implements DialogInterface {
                     view.setBackgroundResource(R.drawable.dialog_choice_item_background);
                     view.setActivated(checked);
                     view.setTypeface(null, checked ? Typeface.BOLD : Typeface.NORMAL);
-                    view.setTextColor(checked ? Color.WHITE : Color.rgb(220, 230, 241));
+                    view.setTextColor(checked ? Color.WHITE : Color.rgb(229, 229, 234));
                 } else {
                     view.setBackgroundResource(R.drawable.pc_action_button_background);
                 }
@@ -277,6 +277,8 @@ public final class OverlayAlertDialog implements DialogInterface {
         button.setBackgroundResource(primary
                 ? R.drawable.modern_dialog_primary_button_background
                 : R.drawable.modern_dialog_secondary_button_background);
+        // Primary buttons are white: black text on them, light grey on the secondary ones.
+        button.setTextColor(primary ? Color.BLACK : Color.rgb(229, 229, 234));
         return button;
     }
 

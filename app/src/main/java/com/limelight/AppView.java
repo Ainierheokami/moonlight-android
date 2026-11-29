@@ -381,7 +381,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
     private void populateDebugAppCovers(List<NvApp> apps) {
         String[] colors = {
-                "#38BDF8", "#36D399", "#A78BFA", "#FBBF24", "#F87171", "#60A5FA"
+                "#FFFFFF", "#36D399", "#A78BFA", "#FBBF24", "#F87171", "#60A5FA"
         };
         DiskAssetLoader diskAssetLoader = new DiskAssetLoader(this);
         for (int i = 0; i < apps.size(); i++) {

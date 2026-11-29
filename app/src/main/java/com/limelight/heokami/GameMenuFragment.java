@@ -477,7 +477,7 @@ public class GameMenuFragment extends Fragment {
         pill.setText(text);
         pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         pill.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-        pill.setTextColor(color(selected ? R.color.menu_text_primary : R.color.menu_text_secondary));
+        pill.setTextColor(color(selected ? R.color.menu_on_accent : R.color.menu_text_secondary));
         pill.setGravity(android.view.Gravity.CENTER);
         pill.setSingleLine(true);
         pill.setPadding(dp(16), 0, dp(16), 0);
@@ -1016,7 +1016,7 @@ public class GameMenuFragment extends Fragment {
         Button button = new Button(game);
         button.setAllCaps(false);
         button.setText(action.overrideTitle != null ? action.overrideTitle : getString(action.titleRes));
-        button.setTextColor(color(action.enabled ? R.color.menu_text_primary : R.color.menu_text_muted));
+        button.setTextColor(color(!action.enabled ? R.color.menu_text_muted : action.danger ? R.color.menu_danger_text : R.color.menu_text_primary));
         button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         button.setEnabled(action.enabled);
         button.setMaxLines(2);
@@ -1146,7 +1146,8 @@ public class GameMenuFragment extends Fragment {
                         // 1. 改变文案为“退出串流”
                         String quitText = game.getString(R.string.menu_quit_stream);
                         btnDisconnect.setText(quitText);
-                        btnDisconnect.setTextColor(originalTextColor);
+                        // Escalated to quitting the host app: a solid red button with white text.
+                        btnDisconnect.setTextColor(0xFFFFFFFF);
                         btnDisconnect.setBackgroundResource(R.drawable.button_background_warning_dark);
                     }
                 };
@@ -1773,7 +1774,7 @@ public class GameMenuFragment extends Fragment {
                     layout.addView(tvStatus);
                     
                     View divider = new View(game);
-                    divider.setBackgroundColor(0xFF3E4A59);
+                    divider.setBackgroundColor(0xFF38383A);
                     LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
                     dividerLp.topMargin = dp(12);
                     dividerLp.bottomMargin = dp(8);
@@ -1869,7 +1870,7 @@ public class GameMenuFragment extends Fragment {
                     if (otherItems == 0) {
                         TextView itemEmpty = new TextView(game);
                         itemEmpty.setText(game.getString(R.string.display_none_other));
-                        itemEmpty.setTextColor(0xFF7D8797);
+                        itemEmpty.setTextColor(0xFF8E8E93);
                         itemEmpty.setTextSize(14);
                         itemEmpty.setGravity(android.view.Gravity.CENTER);
                         itemEmpty.setPadding(dp(16), dp(16), dp(16), dp(16));

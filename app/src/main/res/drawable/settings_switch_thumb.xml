@@ -4,7 +4,7 @@
     <item android:state_enabled="false">
         <inset android:inset="3dp">
             <shape android:shape="oval">
-                <solid android:color="#8094A3B8" />
+                <solid android:color="#808E8E93" />
                 <size android:width="22dp" android:height="22dp" />
             </shape>
         </inset>
@@ -12,7 +12,7 @@
     <item android:state_checked="true">
         <inset android:inset="3dp">
             <shape android:shape="oval">
-                <solid android:color="#FFFFFFFF" />
+                <solid android:color="#FF000000" />
                 <size android:width="22dp" android:height="22dp" />
             </shape>
         </inset>

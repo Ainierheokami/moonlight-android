@@ -26,7 +26,7 @@ class FileTransferManager(
         /** The host copied files. */
         fun onHostOffer(offer: FileOffer)
 
-        fun onSaveProgress(loaded: Long, total: Long, filesDone: Int, fileCount: Int)
+        fun onSaveProgress(loaded: Long, total: Long, filesDone: Int, fileCount: Int, current: String?)
 
         fun onSaveFinished(files: Int, error: Throwable?, cancelled: Boolean)
 
@@ -35,7 +35,7 @@ class FileTransferManager(
         fun onOfferFailed(error: Throwable)
 
         /** The host is pasting what was sent from here; `loaded >= total` when it got everything. */
-        fun onSendProgress(loaded: Long, total: Long)
+        fun onSendProgress(loaded: Long, total: Long, current: String?)
     }
 
     private val appContext = context.applicationContext
@@ -87,7 +87,10 @@ class FileTransferManager(
                 return@execute
             }
             local.get(pull.id)?.let { offer ->
-                if (offer.totalSize > 0) listener.onSendProgress(minOf(offer.sent, offer.totalSize), offer.totalSize)
+                if (offer.totalSize > 0) {
+                    listener.onSendProgress(minOf(offer.sent, offer.totalSize), offer.totalSize,
+                        offer.items.getOrNull(pull.index)?.entry?.path)
+                }
             }
         }
     }
@@ -120,8 +123,8 @@ class FileTransferManager(
         saver = current
         saveExecutor.execute {
             try {
-                val files = current.save(offer, tree) { loaded, total, done, count ->
-                    listener.onSaveProgress(loaded, total, done, count)
+                val files = current.save(offer, tree) { loaded, total, done, count, name ->
+                    listener.onSaveProgress(loaded, total, done, count, name)
                 }
                 listener.onSaveFinished(files, null, false)
             } catch (e: HostFileSaver.CancelledException) {

@@ -1662,7 +1662,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         TextView titleView = new TextView(this);
         titleView.setText(getString(R.string.dialog_title_set_bitrate, computer.details.name));
-        titleView.setTextColor(Color.rgb(245, 248, 252));
+        titleView.setTextColor(Color.rgb(255, 255, 255));
         titleView.setTextSize(20);
         titleView.setTypeface(null, android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
@@ -1717,7 +1717,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         Button button = new Button(this);
         button.setAllCaps(false);
         button.setText(labelResId);
-        button.setTextColor(dangerous ? Color.rgb(255, 172, 186) : Color.rgb(220, 230, 241));
+        button.setTextColor(dangerous ? Color.rgb(255, 172, 186) : Color.rgb(229, 229, 234));
         button.setTextSize(14);
         button.setGravity(android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START);
         button.setMinHeight(0);
@@ -1755,7 +1755,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         Button button = new Button(this);
         button.setAllCaps(false);
         button.setText(labelResId);
-        button.setTextColor(primary ? Color.WHITE : Color.rgb(220, 230, 241));
+        button.setTextColor(primary ? Color.BLACK : Color.rgb(229, 229, 234));
         button.setTextSize(14);
         button.setMinWidth(dp(96));
         button.setMinHeight(0);
@@ -1776,7 +1776,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
         ComputerScreenshotCache screenshotCache = new ComputerScreenshotCache(this);
         screenshotCache.saveBitmap(computer.details.uuid,
-                createDebugCoverBitmap("#132235", "#11B8A7", "TEST " + System.currentTimeMillis() % 100000));
+                createDebugCoverBitmap("#1C1C1E", "#11B8A7", "TEST " + System.currentTimeMillis() % 100000));
         File coverFile = screenshotCache.getFile(computer.details.uuid);
         long coverSize = coverFile != null && coverFile.exists() ? coverFile.length() : 0;
 

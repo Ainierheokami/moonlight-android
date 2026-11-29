@@ -22,7 +22,7 @@ final class HotkeyUi {
 
     static void styleInput(EditText input) {
         input.setBackgroundResource(R.drawable.add_pc_input_background);
-        input.setTextColor(Color.rgb(245, 248, 252));
+        input.setTextColor(Color.rgb(255, 255, 255));
         input.setHintTextColor(Color.rgb(143, 160, 178));
         int horizontal = dp(input.getContext(), 12);
         int vertical = dp(input.getContext(), 10);
@@ -47,6 +47,6 @@ final class HotkeyUi {
         Button negative = dialog.getButton(OverlayAlertDialog.BUTTON_NEGATIVE);
         if (positive != null) positive.setTextColor(accent);
         if (neutral != null) neutral.setTextColor(accent);
-        if (negative != null) negative.setTextColor(Color.rgb(184, 196, 210));
+        if (negative != null) negative.setTextColor(Color.rgb(174, 174, 178));
     }
 }

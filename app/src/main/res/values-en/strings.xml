@@ -274,14 +274,10 @@
     <string name="file_transfer_pick_folder">Choose a folder</string>
     <string name="file_transfer_host_copied">The host copied %1$s. Save them from the menu: Save host files</string>
     <string name="file_transfer_summary">%1$d files, %2$s</string>
-    <string name="file_transfer_saving_to">Saving to \"%1$s\"…</string>
-    <string name="file_transfer_saving_progress">Saving %1$d/%2$d files · %3$d%%</string>
     <string name="file_transfer_save_cancelled">Save cancelled</string>
-    <string name="file_transfer_save_failed">Saving failed: %1$s</string>
     <string name="file_transfer_saved">Saved %1$d files</string>
     <string name="file_transfer_sent">Sent %1$d files (%2$s). Paste them on the host; keep the stream open until the paste is done</string>
     <string name="file_transfer_send_failed">Sending files failed: %1$s</string>
-    <string name="file_transfer_host_pasting">The host is pasting · %1$d%%</string>
     <string name="file_transfer_host_pasted">The host finished pasting</string>
     <string name="file_transfer_copy_again">The stream reconnected; copy the files on the host again, then save them</string>
     <string name="file_transfer_receive_menu">Save host files</string>
@@ -289,6 +285,16 @@
     <string name="display_scale_option_unavailable">%1$s (can\'t be changed)</string>
     <string name="display_scale_choose_display_unknown">Choose the display you are streaming</string>
     <string name="display_scale_current_unknown_reason">The host didn\'t say which display is streamed: %1$s</string>
+    <string name="file_transfer_card_receiving">Saving host files</string>
+    <string name="file_transfer_card_receiving_count">Saving %1$d of %2$d</string>
+    <string name="file_transfer_card_sending">Host is pasting</string>
+    <string name="file_transfer_card_amount">%1$s of %2$s</string>
+    <string name="file_transfer_card_speed">%1$s/s</string>
+    <string name="file_transfer_card_remaining">%1$s left</string>
+    <string name="file_transfer_card_waiting">Waiting…</string>
+    <string name="file_transfer_card_cancel">Cancel transfer</string>
+    <string name="file_transfer_card_save_failed">Couldn\'t save</string>
+    <string name="file_transfer_card_saved_in">Saved in %1$s</string>
     <string name="file_transfer_picker_missing">No file picker is available on this device</string>
 
     <!-- Background playback -->

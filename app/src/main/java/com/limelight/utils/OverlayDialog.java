@@ -104,7 +104,7 @@ public final class OverlayDialog {
 
         TextView titleView = new TextView(activity);
         titleView.setText(title);
-        titleView.setTextColor(0xFFF5F8FC);
+        titleView.setTextColor(0xFFFFFFFF);
         titleView.setTextSize(20);
         titleView.setTypeface(null, android.graphics.Typeface.BOLD);
         content.addView(titleView, new LinearLayout.LayoutParams(
@@ -125,7 +125,7 @@ public final class OverlayDialog {
             Button itemButton = new Button(activity);
             itemButton.setAllCaps(false);
             itemButton.setText(items[i]);
-            itemButton.setTextColor(0xFFDCE6F1);
+            itemButton.setTextColor(0xFFE5E5EA);
             itemButton.setTextSize(14);
             itemButton.setGravity(android.view.Gravity.CENTER_VERTICAL
                     | android.view.Gravity.START);

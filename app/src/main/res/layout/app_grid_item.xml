@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="172dp"
     android:layout_height="230dp"
-    app:cardBackgroundColor="#18202A"
+    app:cardBackgroundColor="#1C1C1E"
     app:cardCornerRadius="8dp"
     app:cardElevation="5dp"
     app:cardUseCompatPadding="true">
@@ -57,7 +57,7 @@
                 android:ellipsize="end"
                 android:gravity="center_vertical"
                 android:maxLines="2"
-                android:textColor="#F6FAFF"
+                android:textColor="#FFFFFF"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
@@ -68,7 +68,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="#B9C5D1"
+                android:textColor="#AEAEB2"
                 android:textSize="11sp"
                 android:visibility="gone" />
         </LinearLayout>

@@ -17,7 +17,7 @@
         android:layout_height="28dp"
         android:gravity="center"
         android:background="@drawable/section_order_badge_background"
-        android:textColor="#DCE6F1"
+        android:textColor="#E5E5EA"
         android:textSize="11sp"
         android:textStyle="bold" />
 
@@ -44,7 +44,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:textColor="#9AA3B2"
+            android:textColor="#AEAEB2"
             android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end" />

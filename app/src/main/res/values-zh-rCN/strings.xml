@@ -1018,14 +1018,10 @@
     <string name="file_transfer_pick_folder">选择文件夹</string>
     <string name="file_transfer_host_copied">主机复制了%1$s，可在菜单「接收主机文件」里保存</string>
     <string name="file_transfer_summary">%1$d 个文件，共 %2$s</string>
-    <string name="file_transfer_saving_to">正在保存到「%1$s」…</string>
-    <string name="file_transfer_saving_progress">正在保存 %1$d/%2$d 个文件 · %3$d%%</string>
     <string name="file_transfer_save_cancelled">已取消保存</string>
-    <string name="file_transfer_save_failed">保存失败：%1$s</string>
     <string name="file_transfer_saved">已保存 %1$d 个文件</string>
     <string name="file_transfer_sent">已发送 %1$d 个文件（%2$s），在主机上粘贴即可；粘贴完成前请保持串流</string>
     <string name="file_transfer_send_failed">发送文件失败：%1$s</string>
-    <string name="file_transfer_host_pasting">主机正在粘贴 · %1$d%%</string>
     <string name="file_transfer_host_pasted">主机已粘贴完成</string>
     <string name="file_transfer_copy_again">串流重连过，请在主机上重新复制文件后再保存</string>
     <string name="file_transfer_receive_menu">接收主机文件</string>
@@ -1033,6 +1029,16 @@
     <string name="display_scale_option_unavailable">%1$s（不可调整）</string>
     <string name="display_scale_choose_display_unknown">选择正在串流的显示器</string>
     <string name="display_scale_current_unknown_reason">主机没有说明当前串流的是哪台：%1$s</string>
+    <string name="file_transfer_card_receiving">正在保存主机文件</string>
+    <string name="file_transfer_card_receiving_count">正在保存 %1$d / %2$d</string>
+    <string name="file_transfer_card_sending">主机正在粘贴</string>
+    <string name="file_transfer_card_amount">%1$s / %2$s</string>
+    <string name="file_transfer_card_speed">%1$s/s</string>
+    <string name="file_transfer_card_remaining">剩余 %1$s</string>
+    <string name="file_transfer_card_waiting">等待中…</string>
+    <string name="file_transfer_card_cancel">取消传输</string>
+    <string name="file_transfer_card_save_failed">保存失败</string>
+    <string name="file_transfer_card_saved_in">已存到「%1$s」</string>
     <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
 
     <!-- Background playback -->

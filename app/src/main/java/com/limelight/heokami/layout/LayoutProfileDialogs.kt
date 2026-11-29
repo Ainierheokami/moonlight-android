@@ -231,7 +231,7 @@ object LayoutProfileDialogs {
             setSingleLine()
             setText(initial)
             setSelection(text.length)
-            setTextColor(0xFFF5F8FC.toInt())
+            setTextColor(0xFFFFFFFF.toInt())
         }
         val pad = (20 * activity.resources.displayMetrics.density).toInt()
         val holder = FrameLayout(activity).apply {

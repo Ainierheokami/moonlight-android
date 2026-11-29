@@ -9,6 +9,6 @@
     android:paddingEnd="18dp"
     android:paddingBottom="8dp"
     android:letterSpacing="0.04"
-    android:textColor="@color/settings_accent"
+    android:textColor="@color/settings_text_secondary"
     android:textSize="13sp"
     android:textStyle="bold" />

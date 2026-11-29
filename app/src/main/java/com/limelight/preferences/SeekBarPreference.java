@@ -139,7 +139,7 @@ public class SeekBarPreference extends DialogPreference
         if (dialogMessage != null) {
             TextView messageText = new TextView(context);
             messageText.setText(dialogMessage);
-            messageText.setTextColor(0xFFB8C4D2);
+            messageText.setTextColor(0xFFAEAEB2);
             messageText.setTextSize(14);
             layout.addView(messageText, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
@@ -157,7 +157,7 @@ public class SeekBarPreference extends DialogPreference
         TextView valueView = new TextView(context);
         valueView.setGravity(Gravity.CENTER);
         valueView.setTextSize(30);
-        valueView.setTextColor(0xFFF5F8FC);
+        valueView.setTextColor(0xFFFFFFFF);
         valueView.setTypeface(null, android.graphics.Typeface.BOLD);
         valueView.setBackgroundResource(android.R.drawable.list_selector_background);
         valueView.setContentDescription(context.getString(R.string.seekbar_input_dialog_hint));
@@ -242,7 +242,7 @@ public class SeekBarPreference extends DialogPreference
         button.setMinHeight(0);
         button.setPadding(0, 0, 0, 0);
         button.setStateListAnimator(null);
-        button.setTextColor(0xFFF5F8FC);
+        button.setTextColor(0xFFFFFFFF);
         button.setBackgroundResource(R.drawable.modern_dialog_secondary_button_background);
         return button;
     }

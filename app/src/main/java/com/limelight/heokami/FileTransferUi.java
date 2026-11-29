@@ -36,13 +36,19 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     public static final int REQUEST_SEND_FOLDER = 0x5F03;
 
     private static final String PREF_SAVE_TREE = "file_transfer_save_tree";
-    private static final long PROGRESS_INTERVAL_MS = 2500;
+    // The host stopped asking for chunks this long ago: its paste ended or was given up.
+    private static final long PASTE_IDLE_MS = 15000;
 
     private final Game game;
+    private final FileTransferProgressCard card;
     private FileTransferManager manager;
-    private long lastSaveToast;
-    private long lastSendToast;
-    private boolean sendDoneShown;
+    private volatile boolean sendCardShown;
+    private volatile boolean sendDoneShown;
+    private volatile String saveFolderName;
+    private final Runnable pasteIdle = () -> {
+        sendCardShown = false;
+        hideCard();
+    };
     // A picker result that came back while the stream was reconnecting (background playback off: opening the
     // picker suspended the stream). Files picked to send are offered once the stream is back.
     private List<Uri> pendingFiles;
@@ -50,6 +56,15 @@ public final class FileTransferUi implements FileTransferManager.Listener {
 
     public FileTransferUi(Game game) {
         this.game = game;
+        this.card = new FileTransferProgressCard(game, () -> {
+            if (manager != null) {
+                manager.cancel();
+            }
+        });
+    }
+
+    private void hideCard() {
+        card.hide();
     }
 
     public void attach(FileTransferManager manager) {
@@ -72,6 +87,10 @@ public final class FileTransferUi implements FileTransferManager.Listener {
 
     /** "Save the host's files": where to, or the progress of a save that is running. */
     public void showReceiveDialog() {
+        if (manager == null && game.isTouchTestMode()) {
+            playDemo(FileTransferProgressCard.Direction.RECEIVE);
+            return;
+        }
         if (manager == null) {
             toast(game.getString(R.string.file_transfer_unavailable), true);
             return;
@@ -106,6 +125,10 @@ public final class FileTransferUi implements FileTransferManager.Listener {
 
     /** "Send files to the host": files, or a whole folder. */
     public void showSendDialog() {
+        if (manager == null && game.isTouchTestMode()) {
+            playDemo(FileTransferProgressCard.Direction.SEND);
+            return;
+        }
         if (manager == null) {
             toast(game.getString(R.string.file_transfer_unavailable), true);
             return;
@@ -196,25 +219,19 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     }
 
     @Override
-    public void onSaveProgress(long loaded, long total, int filesDone, int fileCount) {
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastSaveToast < PROGRESS_INTERVAL_MS || total <= 0) {
-            return;
-        }
-        lastSaveToast = now;
-        toast(game.getString(R.string.file_transfer_saving_progress, filesDone, fileCount,
-                (int) (loaded * 100 / total)), false);
+    public void onSaveProgress(long loaded, long total, int filesDone, int fileCount, String current) {
+        card.update(loaded, total, filesDone, fileCount, current);
     }
 
     @Override
     public void onSaveFinished(int files, Throwable error, boolean cancelled) {
-        lastSaveToast = 0;
         if (cancelled) {
-            toast(game.getString(R.string.file_transfer_save_cancelled), false);
+            card.finish(false, game.getString(R.string.file_transfer_save_cancelled), null);
         } else if (error != null) {
-            toast(game.getString(R.string.file_transfer_save_failed, message(error)), true);
+            card.finish(false, game.getString(R.string.file_transfer_card_save_failed), message(error));
         } else {
-            toast(game.getString(R.string.file_transfer_saved, files), true);
+            card.finish(true, game.getString(R.string.file_transfer_saved, files),
+                    saveFolderName != null ? game.getString(R.string.file_transfer_card_saved_in, saveFolderName) : null);
         }
     }
 
@@ -229,20 +246,62 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     }
 
     @Override
-    public void onSendProgress(long loaded, long total) {
-        if (loaded >= total) {
-            if (!sendDoneShown) {
-                sendDoneShown = true;
-                toast(game.getString(R.string.file_transfer_host_pasted), false);
+    public void onSendProgress(long loaded, long total, String current) {
+        game.runOnUiThread(() -> {
+            game.getWindow().getDecorView().removeCallbacks(pasteIdle);
+            if (loaded >= total) {
+                if (!sendDoneShown) {
+                    sendDoneShown = true;
+                    sendCardShown = false;
+                    card.finish(true, game.getString(R.string.file_transfer_host_pasted),
+                            Formatter.formatShortFileSize(game, total));
+                }
+                return;
             }
-            return;
-        }
-        long now = SystemClock.elapsedRealtime();
-        if (now - lastSendToast < PROGRESS_INTERVAL_MS) {
-            return;
-        }
-        lastSendToast = now;
-        toast(game.getString(R.string.file_transfer_host_pasting, (int) (loaded * 100 / total)), false);
+            if (!sendCardShown) {
+                sendCardShown = true;
+                card.start(FileTransferProgressCard.Direction.SEND, total);
+            }
+            card.update(loaded, total, -1, -1, current);
+            game.getWindow().getDecorView().postDelayed(pasteIdle, PASTE_IDLE_MS);
+        });
+    }
+
+    /**
+     * Touch test (no host): plays a made-up transfer in the progress capsule, so its look can be checked
+     * without a stream. Nothing is read or written.
+     */
+    private void playDemo(FileTransferProgressCard.Direction direction) {
+        final String[] names = {"Screenshots/2026-11-30 01.47.58.png", "Recordings/Highlights.mp4", "Notes.txt"};
+        final long[] sizes = {3_400_000L, 96_000_000L, 12_000L};
+        final long total = sizes[0] + sizes[1] + sizes[2];
+        final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        card.start(direction, total);
+        final long started = SystemClock.elapsedRealtime();
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                // About 18 MB/s with some wobble, for 6 seconds.
+                long elapsed = SystemClock.elapsedRealtime() - started;
+                long loaded = Math.min(total, (long) (elapsed * 16_500L * (1 + 0.15 * Math.sin(elapsed / 400.0))));
+                int index = 0;
+                long before = 0;
+                while (index < sizes.length - 1 && loaded >= before + sizes[index]) {
+                    before += sizes[index];
+                    index++;
+                }
+                if (loaded >= total) {
+                    card.finish(true, direction == FileTransferProgressCard.Direction.RECEIVE
+                                    ? game.getString(R.string.file_transfer_saved, names.length)
+                                    : game.getString(R.string.file_transfer_host_pasted),
+                            Formatter.formatShortFileSize(game, total));
+                    return;
+                }
+                card.update(loaded, total, direction == FileTransferProgressCard.Direction.RECEIVE ? index : -1,
+                        direction == FileTransferProgressCard.Direction.RECEIVE ? names.length : -1, names[index]);
+                handler.postDelayed(this, 100);
+            }
+        });
     }
 
     // ---- helpers ----
@@ -251,10 +310,16 @@ public final class FileTransferUi implements FileTransferManager.Listener {
         if (manager == null) {
             return;
         }
-        lastSaveToast = 0;
-        if (manager.save(tree)) {
-            toast(game.getString(R.string.file_transfer_saving_to, folderName(tree)), false);
-        } else {
+        FileOffer offer = manager.getHostOffer();
+        if (offer == null) {
+            toast(game.getString(R.string.file_transfer_no_host_files), true);
+            return;
+        }
+        saveFolderName = folderName(tree);
+        // Shown before the save starts, so its first progress isn't reset by start().
+        card.start(FileTransferProgressCard.Direction.RECEIVE, offer.getTotalSize());
+        if (!manager.save(tree)) {
+            card.hide();
             toast(game.getString(R.string.file_transfer_no_host_files), true);
         }
     }

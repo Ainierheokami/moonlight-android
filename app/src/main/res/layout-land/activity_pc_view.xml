@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B1016"
+    android:background="#000000"
     tools:context=".PcView">
 
     <LinearLayout
@@ -106,7 +106,8 @@
                 android:layout_width="28dp"
                 android:layout_height="28dp"
                 android:layout_marginEnd="14dp"
-                android:indeterminate="true" />
+                android:indeterminate="true"
+                android:indeterminateTint="#AEAEB2" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -117,7 +118,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/pc_refreshing_hosts"
-                    android:textColor="#F5F8FC"
+                    android:textColor="#FFFFFF"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -126,7 +127,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/pc_refreshing_hosts_subtitle"
-                    android:textColor="#B8C4D2"
+                    android:textColor="#AEAEB2"
                     android:textSize="11sp" />
             </LinearLayout>
         </LinearLayout>
@@ -144,7 +145,8 @@
                 android:id="@+id/pcs_loading"
                 android:layout_width="58dp"
                 android:layout_height="58dp"
-                android:indeterminate="true" />
+                android:indeterminate="true"
+                android:indeterminateTint="#AEAEB2" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -152,7 +154,7 @@
                 android:layout_marginStart="14dp"
                 android:gravity="center"
                 android:text="@string/searching_pc"
-                android:textColor="#DCE6F1"
+                android:textColor="#E5E5EA"
                 android:textSize="18sp" />
         </LinearLayout>
     </RelativeLayout>

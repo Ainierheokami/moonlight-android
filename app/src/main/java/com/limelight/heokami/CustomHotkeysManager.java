@@ -209,7 +209,7 @@ public class CustomHotkeysManager {
 
         TextView summary = new TextView(game);
         summary.setText(game.getString(R.string.custom_hotkeys_summary, items.size()));
-        summary.setTextColor(0xFF9DAEC0);
+        summary.setTextColor(0xFF98989D);
         summary.setTextSize(13);
         summary.setPadding(HotkeyUi.dp(game, 4), 0, HotkeyUi.dp(game, 4), HotkeyUi.dp(game, 12));
         content.addView(summary);
@@ -228,7 +228,7 @@ public class CustomHotkeysManager {
         if (items.isEmpty()) {
             TextView empty = new TextView(game);
             empty.setText(R.string.custom_hotkeys_empty);
-            empty.setTextColor(0xFFB8C4D2);
+            empty.setTextColor(0xFFAEAEB2);
             empty.setTextSize(15);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(padding, HotkeyUi.dp(game, 48), padding, HotkeyUi.dp(game, 48));
@@ -284,14 +284,14 @@ public class CustomHotkeysManager {
         labels.setOrientation(LinearLayout.VERTICAL);
         TextView name = new TextView(context);
         name.setText(item.name);
-        name.setTextColor(0xFFF5F8FC);
+        name.setTextColor(0xFFFFFFFF);
         name.setTextSize(16);
         name.setMaxLines(1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
         TextView count = new TextView(context);
         count.setText(context.getString(R.string.custom_hotkeys_action_count,
                 item.actions == null ? 0 : item.actions.size()));
-        count.setTextColor(0xFF8FA0B2);
+        count.setTextColor(0xFF8E8E93);
         count.setTextSize(12);
         count.setPadding(0, HotkeyUi.dp(context, 2), 0, 0);
         labels.addView(name);

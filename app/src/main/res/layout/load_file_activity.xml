@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B1016"
+    android:background="#000000"
     android:gravity="center"
     android:orientation="vertical"
     android:padding="24dp">
@@ -23,7 +23,7 @@
             android:maxWidth="320dp"
             android:paddingBottom="20dp"
             android:text="@string/config_load_success"
-            android:textColor="#F5F8FC"
+            android:textColor="#FFFFFF"
             android:textSize="18sp" />
 
         <Button
@@ -36,6 +36,6 @@
             android:stateListAnimator="@null"
             android:text="@android:string/ok"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF" />
+            android:textColor="@color/menu_on_accent" />
     </LinearLayout>
 </LinearLayout>

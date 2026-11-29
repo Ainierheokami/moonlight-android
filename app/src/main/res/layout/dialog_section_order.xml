@@ -14,7 +14,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/game_menu_section_order_title"
-        android:textColor="#F5F8FC"
+        android:textColor="#FFFFFF"
         android:textSize="20sp"
         android:textStyle="bold" />
 
@@ -24,7 +24,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:lineSpacingExtra="2dp"
-        android:textColor="#B8C4D2"
+        android:textColor="#AEAEB2"
         android:textSize="14sp" />
 
     <androidx.recyclerview.widget.RecyclerView
@@ -54,7 +54,7 @@
             android:stateListAnimator="@null"
             android:text="@string/game_menu_section_order_reset"
             android:textAllCaps="false"
-            android:textColor="#DCE6F1"
+            android:textColor="#E5E5EA"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -71,7 +71,7 @@
             android:stateListAnimator="@null"
             android:text="@android:string/ok"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/menu_on_accent"
             android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
