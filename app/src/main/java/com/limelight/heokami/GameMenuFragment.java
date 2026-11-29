@@ -1686,7 +1686,7 @@ public class GameMenuFragment extends Fragment {
         AppToast.makeText(game, game.getString(R.string.display_loading_list), AppToast.LENGTH_SHORT).show();
         AppExecutors.execute(() -> {
             try {
-                final List<NvHTTP.DisplayInfo> rawDisplays = conn.getDisplays();
+                final List<NvHTTP.DisplayInfo> rawDisplays = withHostDefaultDisplay(conn.getDisplays());
                 new Handler(Looper.getMainLooper()).post(() -> {
                     if (!canShowSwitchDisplayUi()) {
                         return;
@@ -1737,6 +1737,15 @@ public class GameMenuFragment extends Fragment {
                     if (currentInfo == null && currentConfigUseVdd) {
                         for (NvHTTP.DisplayInfo info : displays) {
                             if (isVirtualDisplayInfo(info)) {
+                                currentInfo = info;
+                                break;
+                            }
+                        }
+                    }
+                    if (currentInfo == null && !currentConfigUseVdd && isBlank(currentConfigDisplay)) {
+                        // Streaming the host's default display: the one the host answers for no selector.
+                        for (NvHTTP.DisplayInfo info : displays) {
+                            if (isHostDefaultDisplay(info)) {
                                 currentInfo = info;
                                 break;
                             }
@@ -1930,6 +1939,10 @@ public class GameMenuFragment extends Fragment {
                     }
                 }
                 List<NvHTTP.DisplayInfo> rawDisplays = conn.getDisplays();
+                if (current == null) {
+                    // Hosts without target=current: the streamed display may be missing from the list.
+                    rawDisplays = withHostDefaultDisplay(rawDisplays);
+                }
                 if ((rawDisplays == null || rawDisplays.isEmpty()) && current == null) {
                     // Nothing enumerated: let the host resolve its primary display.
                     rawDisplays = new ArrayList<>();
@@ -2021,6 +2034,9 @@ public class GameMenuFragment extends Fragment {
         for (int i = 0; i < all.size(); i++) {
             NvHTTP.DisplayInfo display = all.get(i);
             String name = getDisplayNickname(display);
+            if (isCurrentStreamDisplay(display)) {
+                name = game.getString(R.string.display_current_option, name);
+            }
             if (!display.supportsScale()) {
                 labels[i] = game.getString(R.string.display_scale_option_unavailable, name);
             } else if (display.currentScalePercent != null) {
@@ -2196,7 +2212,46 @@ public class GameMenuFragment extends Fragment {
         if (!isBlank(currentDisplay)) {
             return matchesDisplaySelection(info, currentDisplay);
         }
-        return useVdd && isVirtualDisplayInfo(info);
+        return useVdd ? isVirtualDisplayInfo(info) : isHostDefaultDisplay(info);
+    }
+
+    /** What the host answered for "no display selected" (its primary), from {@link #withHostDefaultDisplay}. */
+    private volatile NvHTTP.DisplayInfo hostDefaultDisplay;
+
+    /**
+     * Blocking. {@code displays} plus the host's default display when the list lacks it. While streaming, Sunshine
+     * leaves the display it is capturing out of /displays: it lists only outputs that pass a trial desktop
+     * duplication, and the one already being duplicated fails it (DuplicateOutput 0x80070057). A host without
+     * target=current then offers only the other displays, and DPI changes went to one of those. The host's
+     * answer for no selector names its default display, which is what a stream without a chosen display uses.
+     */
+    private List<NvHTTP.DisplayInfo> withHostDefaultDisplay(List<NvHTTP.DisplayInfo> displays) {
+        List<NvHTTP.DisplayInfo> out = displays != null ? new ArrayList<>(displays) : new ArrayList<>();
+        NvHTTP.DisplayInfo hostDefault;
+        try {
+            hostDefault = conn.refreshDisplayScaleOptions(new NvHTTP.DisplayInfo("", "", ""), 1);
+        } catch (Exception e) {
+            return out;
+        }
+        if (hostDefault == null || (isBlank(hostDefault.deviceId) && isBlank(hostDefault.displayName))) {
+            return out;
+        }
+        hostDefaultDisplay = hostDefault;
+        if (!containsDisplay(out, hostDefault)) {
+            out.add(0, hostDefault);
+        }
+        return out;
+    }
+
+    private boolean isHostDefaultDisplay(NvHTTP.DisplayInfo info) {
+        NvHTTP.DisplayInfo hostDefault = hostDefaultDisplay;
+        if (info == null || hostDefault == null) {
+            return false;
+        }
+        if (!isBlank(info.deviceId) && !isBlank(hostDefault.deviceId)) {
+            return info.deviceId.equalsIgnoreCase(hostDefault.deviceId);
+        }
+        return !isBlank(info.displayName) && info.displayName.equalsIgnoreCase(hostDefault.displayName);
     }
 
     private void sortCurrentDisplayFirst(List<NvHTTP.DisplayInfo> displays) {
