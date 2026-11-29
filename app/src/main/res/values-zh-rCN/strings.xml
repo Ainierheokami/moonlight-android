@@ -1016,7 +1016,7 @@
     <string name="file_transfer_choose_folder_and_save">选择文件夹并保存</string>
     <string name="file_transfer_pick_files">选择文件</string>
     <string name="file_transfer_pick_folder">选择文件夹</string>
-    <string name="file_transfer_host_copied">主机复制了%1$s，可在菜单「接收主机复制的文件」里保存</string>
+    <string name="file_transfer_host_copied">主机复制了%1$s，可在菜单「接收主机文件」里保存</string>
     <string name="file_transfer_summary">%1$d 个文件，共 %2$s</string>
     <string name="file_transfer_saving_to">正在保存到「%1$s」…</string>
     <string name="file_transfer_saving_progress">正在保存 %1$d/%2$d 个文件 · %3$d%%</string>
@@ -1028,6 +1028,11 @@
     <string name="file_transfer_host_pasting">主机正在粘贴 · %1$d%%</string>
     <string name="file_transfer_host_pasted">主机已粘贴完成</string>
     <string name="file_transfer_copy_again">串流重连过，请在主机上重新复制文件后再保存</string>
+    <string name="file_transfer_receive_menu">接收主机文件</string>
+    <string name="file_transfer_send_menu">发送文件到主机</string>
+    <string name="display_scale_option_unavailable">%1$s（不可调整）</string>
+    <string name="display_scale_choose_display_unknown">选择正在串流的显示器</string>
+    <string name="display_scale_current_unknown_reason">主机没有说明当前串流的是哪台：%1$s</string>
     <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
 
     <!-- Background playback -->

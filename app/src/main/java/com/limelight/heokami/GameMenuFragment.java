@@ -612,14 +612,14 @@ public class GameMenuFragment extends Fragment {
             conn.sendUtf8Text(getClipboardContentAsString(realGame, new int[]{3}, new long[]{30}));
         }));
         // Files copied through clipboard sync: the host's latest copy saved here, or files sent to the host.
-        actions.add(new GameMenuAction("receive_host_files", 0, R.drawable.ic_paste, GameMenuSection.INPUT, 45, false, true, realGame != null, v -> {
+        actions.add(new GameMenuAction("receive_host_files", 0, R.drawable.ic_file_download, GameMenuSection.INPUT, 45, false, true, realGame != null, v -> {
             hideMenuWithAnimation();
             realGame.getFileTransferUi().showReceiveDialog();
-        }, game.getString(R.string.file_transfer_receive_title)));
-        actions.add(new GameMenuAction("send_files_to_host", 0, R.drawable.ic_copy, GameMenuSection.INPUT, 46, false, true, realGame != null, v -> {
+        }, game.getString(R.string.file_transfer_receive_menu)));
+        actions.add(new GameMenuAction("send_files_to_host", 0, R.drawable.ic_file_upload, GameMenuSection.INPUT, 46, false, true, realGame != null, v -> {
             hideMenuWithAnimation();
             realGame.getFileTransferUi().showSendDialog();
-        }, game.getString(R.string.file_transfer_send_title)));
+        }, game.getString(R.string.file_transfer_send_menu)));
 
         actions.add(new GameMenuAction("copy", R.string.game_menu_copy, R.drawable.ic_copy, GameMenuSection.HOTKEYS, 10, false, true, true, v -> runHotkey(new short[]{(short) VirtualKeyboardVkCode.VKCode.VK_LCONTROL.getCode(), (short) VirtualKeyboardVkCode.VKCode.VK_C.getCode()})));
         actions.add(new GameMenuAction("paste", R.string.game_menu_paste, R.drawable.ic_paste, GameMenuSection.HOTKEYS, 20, false, true, true, v -> runHotkey(new short[]{(short) VirtualKeyboardVkCode.VKCode.VK_LCONTROL.getCode(), (short) VirtualKeyboardVkCode.VKCode.VK_V.getCode()})));
@@ -1899,10 +1899,15 @@ public class GameMenuFragment extends Fragment {
             return;
         }
         displayScaleRequestInFlight = true;
-        AppToast.makeText(game, game.getString(R.string.display_loading_list), AppToast.LENGTH_SHORT).show();
+        // Dismissed when the answer comes, so it doesn't sit over the dialog's buttons.
+        final AppToast loadingToast = AppToast.makeText(game, game.getString(R.string.display_loading_list), AppToast.LENGTH_SHORT);
+        loadingToast.show();
         AppExecutors.execute(() -> {
             List<NvHTTP.DisplayInfo> scalable = new ArrayList<>();
             List<NvHTTP.DisplayInfo> unavailable = new ArrayList<>();
+            // Whether the host said which display this stream captures (target=current); if not, why.
+            final boolean[] currentKnown = {false};
+            final String[] currentError = {null};
             String error = null;
             try {
                 // The display this stream captures comes first and is what the single-display case adjusts.
@@ -1912,8 +1917,10 @@ public class GameMenuFragment extends Fragment {
                 try {
                     current = DisplayScaleSession.currentCapture(conn, 2);
                 } catch (Exception e) {
+                    currentError[0] = e.getMessage();
                     com.limelight.LimeLog.warning("DPI: current capture unavailable: " + e.getMessage());
                 }
+                currentKnown[0] = current != null;
                 if (current != null) {
                     if (current.supportsScale()) {
                         scalable.add(current);
@@ -1954,7 +1961,14 @@ public class GameMenuFragment extends Fragment {
             final String finalError = error;
             new Handler(Looper.getMainLooper()).post(() -> {
                 displayScaleRequestInFlight = false;
+                loadingToast.dismiss();
                 if (!canShowSwitchDisplayUi()) {
+                    return;
+                }
+                if (!currentKnown[0] && scalable.size() + unavailable.size() > 1) {
+                    // The host didn't say which display this stream captures: never pick one silently (with
+                    // several displays that changed another monitor). List them all and let the user choose.
+                    showDisplayScaleChooser(scalable, unavailable, currentError[0]);
                     return;
                 }
                 if (scalable.isEmpty()) {
@@ -1992,6 +2006,41 @@ public class GameMenuFragment extends Fragment {
                         .show();
             });
         });
+    }
+
+    /**
+     * Every display, for when the host can't say which one the stream captures. Displays whose DPI can't be
+     * changed are listed too (tapping one says why), so the streamed one is never silently missing.
+     */
+    private void showDisplayScaleChooser(List<NvHTTP.DisplayInfo> scalable, List<NvHTTP.DisplayInfo> unavailable,
+                                         String currentError) {
+        final List<NvHTTP.DisplayInfo> all = new ArrayList<>(scalable);
+        all.addAll(unavailable);
+        CharSequence[] labels = new CharSequence[all.size()];
+        for (int i = 0; i < all.size(); i++) {
+            NvHTTP.DisplayInfo display = all.get(i);
+            String name = getDisplayNickname(display);
+            if (!display.supportsScale()) {
+                labels[i] = game.getString(R.string.display_scale_option_unavailable, name);
+            } else if (display.currentScalePercent != null) {
+                labels[i] = game.getString(R.string.display_scale_display_option, name, display.currentScalePercent);
+            } else {
+                labels[i] = name;
+            }
+        }
+        String title = game.getString(R.string.display_scale_choose_display_unknown);
+        if (!isBlank(currentError)) {
+            title += "\n" + game.getString(R.string.display_scale_current_unknown_reason, currentError.trim());
+        }
+        new OverlayAlertDialog.Builder(game)
+                .setTitle(title)
+                .setItems(labels, (dialog, which) -> {
+                    NvHTTP.DisplayInfo chosen = all.get(which);
+                    // Re-queried either way: a display listed as unavailable may only have failed a probe.
+                    openDisplayScaleDialog(chosen);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     /** Fetches fresh DPI options for {@code display} off the main thread, then shows the picker. */
