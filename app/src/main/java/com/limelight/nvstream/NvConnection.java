@@ -689,6 +689,19 @@ public class NvConnection {
         return h.refreshDisplayScaleOptions(display, attempts);
     }
 
+    /**
+     * Blocking: DPI options of the display this stream captures, or null on hosts without
+     * {@code target=current}. Throws {@link com.limelight.nvstream.http.HostHttpResponseException} 409 while
+     * the capture isn't up yet. Must be called off the main thread.
+     */
+    public NvHTTP.DisplayInfo queryCurrentCaptureScaleOptions() throws Exception {
+        if (context.isNvidiaServerSoftware) {
+            return null;
+        }
+        NvHTTP h = new NvHTTP(context.serverAddress, context.httpsPort, uniqueId, context.serverCert, cryptoProvider);
+        return h.queryCurrentCaptureScaleOptions();
+    }
+
     /** Blocking variant of {@link #setDisplayScale}; must be called off the main thread. */
     public NvHTTP.DisplayScaleResult setDisplayScaleBlocking(NvHTTP.DisplayInfo display, int scalePercent)
             throws IOException {

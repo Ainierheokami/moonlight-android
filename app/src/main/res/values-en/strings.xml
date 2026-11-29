@@ -259,4 +259,29 @@
     <string name="restore_settings_only_toast">Settings and PC list restored. Pairing credentials were not restored, so you need to pair again. The app will restart...</string>
     <string name="title_checkbox_absolute_long_press_right_click">Long press right-clicks (mouse mode)</string>
     <string name="summary_checkbox_absolute_long_press_right_click">In mouse mode a long press becomes a right click. When off, a long press keeps the left button held (drag) and right click is a two-finger tap</string>
+
+    <!-- Files copied through clipboard sync -->
+    <string name="file_transfer_receive_title">Save files copied on the host</string>
+    <string name="file_transfer_send_title">Send files to the host</string>
+    <string name="file_transfer_unavailable">Turn on clipboard sync in Settings first; the host needs clipboard sync and file copying on too</string>
+    <string name="file_transfer_no_host_files">Nothing copied on the host yet (copy files there, then save them here)</string>
+    <string name="file_transfer_saving_running">Saving the files copied on the host.</string>
+    <string name="file_transfer_cancel_transfer">Cancel transfer</string>
+    <string name="file_transfer_save_to">Save to \"%1$s\"</string>
+    <string name="file_transfer_choose_folder">Other folder</string>
+    <string name="file_transfer_choose_folder_and_save">Choose a folder and save</string>
+    <string name="file_transfer_pick_files">Choose files</string>
+    <string name="file_transfer_pick_folder">Choose a folder</string>
+    <string name="file_transfer_host_copied">The host copied %1$s. Save them from the menu: Save files copied on the host</string>
+    <string name="file_transfer_summary">%1$d files, %2$s</string>
+    <string name="file_transfer_saving_to">Saving to \"%1$s\"…</string>
+    <string name="file_transfer_saving_progress">Saving %1$d/%2$d files · %3$d%%</string>
+    <string name="file_transfer_save_cancelled">Save cancelled</string>
+    <string name="file_transfer_save_failed">Saving failed: %1$s</string>
+    <string name="file_transfer_saved">Saved %1$d files</string>
+    <string name="file_transfer_sent">Sent %1$d files (%2$s). Paste them on the host; keep the stream open until the paste is done</string>
+    <string name="file_transfer_send_failed">Sending files failed: %1$s</string>
+    <string name="file_transfer_host_pasting">The host is pasting · %1$d%%</string>
+    <string name="file_transfer_host_pasted">The host finished pasting</string>
+    <string name="file_transfer_picker_missing">No file picker is available on this device</string>
 </resources>

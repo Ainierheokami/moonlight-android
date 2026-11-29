@@ -1031,4 +1031,29 @@
     <string name="idle_disconnect_keep_streaming">Keep streaming</string>
     <string name="idle_disconnect_now">Disconnect now</string>
     <string name="idle_disconnect_done">Disconnected because the stream was idle</string>
+
+    <!-- Files copied through clipboard sync -->
+    <string name="file_transfer_receive_title">接收主机复制的文件</string>
+    <string name="file_transfer_send_title">发送文件到主机</string>
+    <string name="file_transfer_unavailable">需要先在设置里打开剪贴板同步，主机也要打开剪贴板同步和文件复制</string>
+    <string name="file_transfer_no_host_files">主机还没有复制文件（在主机上复制文件后再来这里保存）</string>
+    <string name="file_transfer_saving_running">正在保存主机复制的文件。</string>
+    <string name="file_transfer_cancel_transfer">取消传输</string>
+    <string name="file_transfer_save_to">保存到「%1$s」</string>
+    <string name="file_transfer_choose_folder">换个文件夹</string>
+    <string name="file_transfer_choose_folder_and_save">选择文件夹并保存</string>
+    <string name="file_transfer_pick_files">选择文件</string>
+    <string name="file_transfer_pick_folder">选择文件夹</string>
+    <string name="file_transfer_host_copied">主机复制了%1$s，可在菜单「接收主机复制的文件」里保存</string>
+    <string name="file_transfer_summary">%1$d 个文件，共 %2$s</string>
+    <string name="file_transfer_saving_to">正在保存到「%1$s」…</string>
+    <string name="file_transfer_saving_progress">正在保存 %1$d/%2$d 个文件 · %3$d%%</string>
+    <string name="file_transfer_save_cancelled">已取消保存</string>
+    <string name="file_transfer_save_failed">保存失败：%1$s</string>
+    <string name="file_transfer_saved">已保存 %1$d 个文件</string>
+    <string name="file_transfer_sent">已发送 %1$d 个文件（%2$s），在主机上粘贴即可；粘贴完成前请保持串流</string>
+    <string name="file_transfer_send_failed">发送文件失败：%1$s</string>
+    <string name="file_transfer_host_pasting">主机正在粘贴 · %1$d%%</string>
+    <string name="file_transfer_host_pasted">主机已粘贴完成</string>
+    <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
 </resources>

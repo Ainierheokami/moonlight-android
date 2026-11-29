@@ -27,6 +27,8 @@ import java.util.Map;
  */
 public final class DisplayScaleSession {
     private static final int QUERY_ATTEMPTS = 5;
+    private static final int CURRENT_CAPTURE_ATTEMPTS = 6;
+    private static final long CURRENT_CAPTURE_RETRY_MS = 1000L;
 
     public interface Listener {
         void onAutoApplied(int percent);
@@ -71,7 +73,8 @@ public final class DisplayScaleSession {
         }
         String key = key(display);
         if (!physicalOriginals.containsKey(key)) {
-            physicalOriginals.put(key, new Original(display, display.currentScalePercent));
+            // Restored after the stream, when there is no current capture to target: by name and id.
+            physicalOriginals.put(key, new Original(display.asSpecificDisplay(), display.currentScalePercent));
         }
     }
 
@@ -89,18 +92,29 @@ public final class DisplayScaleSession {
      * @param targetDisplay the requested display name/device id, empty for the host default
      */
     public void autoApply(NvConnection conn, boolean virtual, String targetDisplay, Listener listener) {
-        int desired = DisplayScaleSettings.resolveTarget(context, hostUuid, virtual);
-        if (desired <= 0 || conn == null) {
+        if (conn == null || (DisplayScaleSettings.resolveTarget(context, hostUuid, virtual) <= 0
+                && DisplayScaleSettings.resolveTarget(context, hostUuid, !virtual) <= 0)) {
             return;
         }
 
         try {
-            NvHTTP.DisplayInfo target = findStreamDisplay(conn, virtual, targetDisplay);
-            if (target == null) {
-                LimeLog.warning("DPI auto-apply: stream display not found (virtual=" + virtual + ")");
+            // The host knows which display it captures for this stream; asking for its primary display (or by
+            // a name that now belongs to another monitor) changed the wrong one with several displays.
+            NvHTTP.DisplayInfo fresh = currentCapture(conn);
+            if (fresh == null) {
+                NvHTTP.DisplayInfo target = findStreamDisplay(conn, virtual, targetDisplay);
+                if (target == null) {
+                    LimeLog.warning("DPI auto-apply: stream display not found (virtual=" + virtual + ")");
+                    return;
+                }
+                fresh = conn.refreshDisplayScaleOptions(target, QUERY_ATTEMPTS);
+            }
+            // Saved values are per display kind: use the one for the display actually captured.
+            int desired = DisplayScaleSettings.resolveTarget(context, hostUuid,
+                    fresh.currentCapture ? DisplayScaleSettings.isVirtualDisplay(fresh) : virtual);
+            if (desired <= 0) {
                 return;
             }
-            NvHTTP.DisplayInfo fresh = conn.refreshDisplayScaleOptions(target, QUERY_ATTEMPTS);
             if (!fresh.supportsScale()) {
                 if (listener != null) {
                     listener.onAutoApplyFailed(fresh.scaleStatusMessage);
@@ -129,6 +143,33 @@ public final class DisplayScaleSession {
                 listener.onAutoApplyFailed(e.getMessage());
             }
         }
+    }
+
+    /**
+     * Blocking. The display this stream captures, from a host that supports {@code target=current}, or null
+     * for older hosts. Right after the stream starts the host may answer 409 until its capture is up, so ask
+     * again for a few seconds.
+     */
+    static NvHTTP.DisplayInfo currentCapture(NvConnection conn) throws Exception {
+        return currentCapture(conn, CURRENT_CAPTURE_ATTEMPTS);
+    }
+
+    static NvHTTP.DisplayInfo currentCapture(NvConnection conn, int attempts) throws Exception {
+        Exception last = null;
+        for (int attempt = 0; attempt < Math.max(1, attempts); attempt++) {
+            if (attempt > 0) {
+                Thread.sleep(CURRENT_CAPTURE_RETRY_MS);
+            }
+            try {
+                return conn.queryCurrentCaptureScaleOptions();
+            } catch (com.limelight.nvstream.http.HostHttpResponseException e) {
+                if (e.getErrorCode() != 409) {
+                    throw e;
+                }
+                last = e;
+            }
+        }
+        throw last != null ? last : new java.io.IOException("Captured display is unavailable");
     }
 
     /** Blocking. Puts back the original DPI of every physical display this session changed. */

@@ -539,6 +539,66 @@ public class NvHTTP {
         }
     }
 
+    /**
+     * Opens a file of a host file offer for reading ({@code route} is the offer's path, e.g.
+     * {@code api/v1/file-transfer/<id>/<index>}), from {@code offset} on. The caller closes the response.
+     * A resumed read (offset &gt; 0) must come back as 206 starting at {@code offset}: a host that ignored the
+     * range would otherwise have the file written twice.
+     */
+    public Response openFileTransferDownload(String route, long offset) throws IOException {
+        HttpUrl url = getHttpsUrl(true).newBuilder().addPathSegments(route).build();
+        Request.Builder builder = new Request.Builder().url(url).get();
+        if (offset > 0) {
+            builder.addHeader("Range", "bytes=" + offset + "-");
+        }
+        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
+                .readTimeout(60, TimeUnit.SECONDS) // no data for this long: the transfer stalled
+                .build();
+        Response response = performAndroidTlsHack(client).newCall(builder.build()).execute();
+        int code = response.code();
+        if (offset > 0 ? code != 206 : code != 200) {
+            response.close();
+            throw new HostHttpResponseException(code, offset > 0 && code == 200
+                    ? "Host ignored the range request" : response.message());
+        }
+        if (offset > 0) {
+            String range = response.header("Content-Range", "");
+            if (range == null || !range.trim().startsWith("bytes " + offset + "-")) {
+                response.close();
+                throw new IOException("Unexpected Content-Range: " + range);
+            }
+        }
+        return response;
+    }
+
+    /**
+     * Answers a host chunk request (clipboard kind 5) of files offered from here: the bytes, or an empty
+     * body with {@code X-File-Transfer-Error} when {@code error} is set. Gives up when the upload stops
+     * making progress (OkHttp's write timeout applies per write), not after a fixed total time.
+     */
+    public void postFileTransferChunk(String ticket, byte[] data, int length, String error) throws IOException {
+        HttpUrl url = getHttpsUrl(true).newBuilder()
+                .addPathSegments("api/v1/file-transfer/chunk")
+                .addPathSegment(ticket)
+                .build();
+        byte[] body = error != null || data == null ? new byte[0] : data;
+        int bodyLength = error != null || data == null ? 0 : length;
+        Request.Builder builder = new Request.Builder().url(url)
+                .post(RequestBody.create(body, MediaType.parse("application/octet-stream"), 0, bodyLength));
+        if (error != null) {
+            builder.addHeader("X-File-Transfer-Error", error);
+        }
+        OkHttpClient client = httpClientLongConnectTimeout.newBuilder()
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build();
+        try (Response response = performAndroidTlsHack(client).newCall(builder.build()).execute()) {
+            if (!response.isSuccessful()) {
+                throw new HostHttpResponseException(response.code(), response.message());
+            }
+        }
+    }
+
     private OkHttpClient clipboardBlobClient() {
         return httpClientLongConnectTimeout.newBuilder()
                 .readTimeout(30, TimeUnit.SECONDS)
@@ -711,6 +771,12 @@ public class NvHTTP {
         public final boolean scaleSetSupported;
         /** Host-provided reason when scale options could not be loaded, or null. */
         public final String scaleStatusMessage;
+        /**
+         * The host resolved this as the display the stream is capturing ({@code target=current}). Queries and
+         * changes for it go by that target, so a display name or id that now points at another monitor (GDI
+         * names are reassigned when displays come and go) cannot redirect them.
+         */
+        public final boolean currentCapture;
 
         public DisplayInfo(String displayName, String friendlyName, String deviceId) {
             this(displayName, friendlyName, deviceId, null, null, new ArrayList<Integer>(), false);
@@ -727,6 +793,15 @@ public class NvHTTP {
                            Integer currentScalePercent, Integer recommendedScalePercent,
                            List<Integer> supportedScalePercents, boolean scaleSetSupported,
                            String scaleStatusMessage) {
+            this(displayName, friendlyName, deviceId, currentScalePercent, recommendedScalePercent,
+                    supportedScalePercents, scaleSetSupported, scaleStatusMessage, false);
+        }
+
+        public DisplayInfo(String displayName, String friendlyName, String deviceId,
+                           Integer currentScalePercent, Integer recommendedScalePercent,
+                           List<Integer> supportedScalePercents, boolean scaleSetSupported,
+                           String scaleStatusMessage, boolean currentCapture) {
+            this.currentCapture = currentCapture;
             this.displayName = displayName;
             this.friendlyName = friendlyName;
             this.deviceId = deviceId;
@@ -741,7 +816,14 @@ public class NvHTTP {
 
         DisplayInfo withScaleStatusMessage(String message) {
             return new DisplayInfo(displayName, friendlyName, deviceId, currentScalePercent,
-                    recommendedScalePercent, supportedScalePercents, scaleSetSupported, message);
+                    recommendedScalePercent, supportedScalePercents, scaleSetSupported, message, currentCapture);
+        }
+
+        /** The same display addressed by its name and id (for use after the stream, when there is no target). */
+        public DisplayInfo asSpecificDisplay() {
+            return currentCapture ? new DisplayInfo(displayName, friendlyName, deviceId, currentScalePercent,
+                    recommendedScalePercent, supportedScalePercents, scaleSetSupported, scaleStatusMessage, false)
+                    : this;
         }
 
         public boolean supportsScale() {
@@ -867,6 +949,9 @@ public class NvHTTP {
         if (displayInfo == null) {
             displayInfo = new DisplayInfo("", "", "");
         }
+        if (displayInfo.currentCapture) {
+            return refreshCurrentCapture(displayInfo, attempts);
+        }
         String queryName = isSyntheticDisplayName(displayInfo.displayName) ? null : displayInfo.displayName;
         String lastError = null;
         for (int attempt = 0; attempt < Math.max(1, attempts); attempt++) {
@@ -897,6 +982,70 @@ public class NvHTTP {
         return displayInfo.withScaleStatusMessage(lastError);
     }
 
+    private DisplayInfo refreshCurrentCapture(DisplayInfo displayInfo, int attempts) {
+        String lastError = null;
+        for (int attempt = 0; attempt < Math.max(1, attempts); attempt++) {
+            try {
+                DisplayInfo info = queryCurrentCaptureScaleOptions();
+                if (info != null && info.supportsScale()) {
+                    return info;
+                }
+                lastError = info != null ? info.scaleStatusMessage : "Display scale is not available for this display";
+                if (info == null) {
+                    break;
+                }
+            } catch (HostHttpResponseException e) {
+                lastError = e.getMessage();
+                if (e.getErrorCode() == 501) {
+                    break;
+                }
+            } catch (Exception e) {
+                lastError = e.getMessage();
+            }
+            if (attempt + 1 < attempts) {
+                try {
+                    Thread.sleep(350L * (attempt + 1));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        return displayInfo.withScaleStatusMessage(lastError);
+    }
+
+    /**
+     * DPI options of the display this client's stream is capturing ({@code target=current}, Foundation
+     * Sunshine since #1188). With several displays the host's primary one is often not the streamed one, so
+     * this is what the in-stream DPI control should change.
+     *
+     * @return the display (with {@link DisplayInfo#currentCapture} set), or null when the host doesn't know the
+     *         target: it then answers for its primary display without echoing {@code "target"}, and callers
+     *         fall back to choosing a display themselves.
+     * @throws HostHttpResponseException 409 while the stream's capture isn't up yet (or its display is gone),
+     *         501 on hosts without DPI support
+     */
+    public DisplayInfo queryCurrentCaptureScaleOptions() throws IOException, JSONException {
+        HttpUrl url = getCompleteUrl(getHttpsUrl(true), "display-scale-options", null).newBuilder()
+                .addQueryParameter("target", "current")
+                .build();
+        JSONObject response = new JSONObject(openHttpGetJsonToString(httpClientLongConnectTimeout, url));
+        if (!"current".equals(response.optString("target", ""))) {
+            if (response.optInt("status_code", 200) == 501) {
+                throw new HostHttpResponseException(501, response.optString("status_message", "Not implemented"));
+            }
+            return null;
+        }
+        if (!response.optBoolean("success", false)) {
+            throw new HostHttpResponseException(response.optInt("status_code", 409),
+                    response.optString("status_message", "No active video stream for this client"));
+        }
+        DisplayInfo parsed = parseScaleOptions(new DisplayInfo("", "", ""), response);
+        return new DisplayInfo(parsed.displayName, parsed.friendlyName, parsed.deviceId,
+                parsed.currentScalePercent, parsed.recommendedScalePercent, parsed.supportedScalePercents,
+                parsed.scaleSetSupported, parsed.scaleStatusMessage, true);
+    }
+
     private static boolean isSyntheticDisplayName(String name) {
         return name == null || name.isEmpty() || "virtual_fallback".equals(name)
                 || name.matches("Display \\d+");
@@ -924,7 +1073,10 @@ public class NvHTTP {
             }
             return displayInfo.withScaleStatusMessage(response.optString("status_message", null));
         }
+        return parseScaleOptions(displayInfo, response);
+    }
 
+    private static DisplayInfo parseScaleOptions(DisplayInfo displayInfo, JSONObject response) {
         Integer currentScalePercent = response.has("current_scale_percent")
                 && !response.isNull("current_scale_percent")
                 ? response.optInt("current_scale_percent") : null;
@@ -1061,6 +1213,10 @@ public class NvHTTP {
             }
             if (displayInfo.deviceId != null && !displayInfo.deviceId.isEmpty()) {
                 requestJson.put("device_id", displayInfo.deviceId);
+            }
+            if (displayInfo.currentCapture) {
+                // The host then changes the display it is capturing for this client and ignores name and id.
+                requestJson.put("target", "current");
             }
             requestJson.put("scale_percent", scalePercent);
         } catch (JSONException e) {

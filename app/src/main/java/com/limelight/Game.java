@@ -180,6 +180,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private NvConnection conn;
     private ClipboardSyncManager clipboardSyncManager;
+    private com.limelight.nvstream.filetransfer.FileTransferManager fileTransferManager;
+    private final com.limelight.heokami.FileTransferUi fileTransferUi = new com.limelight.heokami.FileTransferUi(this);
     private AndroidAudioRenderer audioRenderer;
     private SpinnerDialog spinner;
     private boolean displayedFailureDialog = false;
@@ -3788,13 +3790,48 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         }
                     }
                 });
+        // Files copied through clipboard sync (host -> save into a folder, device -> pasted on the host).
+        final ClipboardSyncManager syncManager = manager;
+        final com.limelight.nvstream.filetransfer.FileTransferManager files =
+                new com.limelight.nvstream.filetransfer.FileTransferManager(getApplicationContext(),
+                        () -> {
+                            try {
+                                return conn == null ? null : conn.createNvHttp();
+                            } catch (Exception e) {
+                                Log.w("FileTransfer", "Unable to create host HTTP client", e);
+                                return null;
+                            }
+                        },
+                        payload -> {
+                            try {
+                                syncManager.sendFileOffer(payload);
+                            } catch (java.io.IOException e) {
+                                throw new RuntimeException(e.getMessage(), e);
+                            }
+                            return kotlin.Unit.INSTANCE;
+                        },
+                        fileTransferUi);
+        manager.setFileTransferHandler(new ClipboardSyncManager.FileTransferHandler() {
+            @Override
+            public void onHostFileOffer(byte[] payload) {
+                files.onHostFileOffer(payload);
+            }
+
+            @Override
+            public void onHostFilePull(byte[] payload) {
+                files.onHostFilePull(payload);
+            }
+        });
         try {
             manager.start();
             clipboardSyncManager = manager;
+            fileTransferManager = files;
+            fileTransferUi.attach(files);
             Log.i("ClipboardSync", "Foundation Sunshine clipboard sync started");
         } catch (Throwable t) {
             Log.e("ClipboardSync", "Failed to start clipboard sync", t);
             manager.stop();
+            files.stop();
         }
     }
 
@@ -3803,6 +3840,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             clipboardSyncManager.stop();
             clipboardSyncManager = null;
         }
+        if (fileTransferManager != null) {
+            fileTransferManager.stop();
+            fileTransferManager = null;
+            fileTransferUi.attach(null);
+        }
+    }
+
+    /** The stream's file copy UI (game menu entries); its actions say so when clipboard sync is off. */
+    public com.limelight.heokami.FileTransferUi getFileTransferUi() {
+        return fileTransferUi;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (fileTransferUi.onActivityResult(requestCode, resultCode, data)) {
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     private void applyLastStreamDisplayOverride() {

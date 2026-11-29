@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
 import com.limelight.LimeLog
+import com.limelight.nvstream.filetransfer.FileOfferCodec
 import com.limelight.nvstream.http.ClipboardBlobUploadResult
 import com.limelight.nvstream.jni.MoonBridge
 import org.json.JSONException
@@ -71,6 +72,17 @@ class ClipboardSyncManager(
     @Volatile private var lastDispatchedFingerprint: Long = 0L
 
     private var blobExecutor: ExecutorService? = null
+
+    /**
+     * Receives files copied on the host (kind 4, or a REF of the file-list mime) and the host's chunk
+     * requests for files sent from here (kind 5). Null: they are ignored.
+     */
+    interface FileTransferHandler {
+        fun onHostFileOffer(payload: ByteArray)
+        fun onHostFilePull(payload: ByteArray)
+    }
+
+    @Volatile var fileTransferHandler: FileTransferHandler? = null
 
     private val primaryClipListener = ClipboardManager.OnPrimaryClipChangedListener {
         try {
@@ -304,6 +316,8 @@ class ClipboardSyncManager(
             MoonBridge.LI_CLIPBOARD_KIND_TEXT -> if (syncText) applyInboundText(data)
             MoonBridge.LI_CLIPBOARD_KIND_PNG -> if (syncImage) applyInboundPng(data)
             MoonBridge.LI_CLIPBOARD_KIND_REF -> handleInboundRef(data)
+            FileOfferCodec.KIND_FILE_OFFER -> fileTransferHandler?.onHostFileOffer(data)
+            FileOfferCodec.KIND_FILE_PULL -> fileTransferHandler?.onHostFilePull(data)
             else -> LimeLog.info("Ignoring unknown clipboard kind=$kind")
         }
     }
@@ -321,6 +335,11 @@ class ClipboardSyncManager(
     private fun handleInboundRef(payload: ByteArray) {
         val ref = parseRefPayload(payload) ?: run {
             LimeLog.warning("Ignoring malformed clipboard REF payload")
+            return
+        }
+        if (ref.mime.equals(FileOfferCodec.OFFER_MIME, ignoreCase = true)) {
+            // A long file list from the host: fetch it now (whatever the token).
+            handleInboundFileOfferRef(ref)
             return
         }
         val isText = isTextMime(ref.mime)
@@ -366,6 +385,43 @@ class ClipboardSyncManager(
                 LimeLog.warning("Clipboard blob download id=${ref.id} failed: ${t.message}")
             }
         }
+    }
+
+    private fun handleInboundFileOfferRef(ref: InboundRef) {
+        val handler = fileTransferHandler ?: return
+        val executor = blobExecutor
+        val provider = nvHttpProvider
+        if (executor == null || provider == null || ref.size > BLOB_MAX_BYTES) return
+        executor.execute {
+            try {
+                val nvHttp = provider.get() ?: return@execute
+                val data = withBlobRetry("download file list id=${ref.id}") { nvHttp.downloadClipboardBlob(ref.id) }
+                if (data.size > BLOB_MAX_BYTES || (ref.size > 0 && data.size.toLong() != ref.size)) {
+                    LimeLog.warning("Clipboard file list size mismatch id=${ref.id}")
+                    return@execute
+                }
+                handler.onHostFileOffer(data)
+            } catch (t: Throwable) {
+                LimeLog.warning("Clipboard file list download id=${ref.id} failed: ${t.message}")
+            }
+        }
+    }
+
+    /**
+     * Blocking: sends a list of files offered from this device (kind 4), as a blob behind a REF when it
+     * doesn't fit one control message. Call off the main thread.
+     */
+    @Throws(java.io.IOException::class)
+    fun sendFileOffer(payload: ByteArray) {
+        if (payload.size <= MAX_PAYLOAD_BYTES) {
+            sendInlinePayload(FileOfferCodec.KIND_FILE_OFFER, payload)
+            return
+        }
+        if (payload.size > BLOB_MAX_BYTES) throw java.io.IOException("File list too large")
+        val nvHttp = nvHttpProvider?.get() ?: throw java.io.IOException("Not connected to the host")
+        val result = withBlobRetry("upload file list") { nvHttp.uploadClipboardBlob(FileOfferCodec.OFFER_MIME, payload) }
+        sendInlinePayload(MoonBridge.LI_CLIPBOARD_KIND_REF,
+            buildRefPayload(result.id, FileOfferCodec.OFFER_MIME, payload.size.toLong()))
     }
 
     private fun parseRefPayload(payload: ByteArray): InboundRef? = try {

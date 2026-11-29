@@ -611,6 +611,15 @@ public class GameMenuFragment extends Fragment {
             hideMenuWithAnimation();
             conn.sendUtf8Text(getClipboardContentAsString(realGame, new int[]{3}, new long[]{30}));
         }));
+        // Files copied through clipboard sync: the host's latest copy saved here, or files sent to the host.
+        actions.add(new GameMenuAction("receive_host_files", 0, R.drawable.ic_paste, GameMenuSection.INPUT, 45, false, true, realGame != null, v -> {
+            hideMenuWithAnimation();
+            realGame.getFileTransferUi().showReceiveDialog();
+        }, game.getString(R.string.file_transfer_receive_title)));
+        actions.add(new GameMenuAction("send_files_to_host", 0, R.drawable.ic_copy, GameMenuSection.INPUT, 46, false, true, realGame != null, v -> {
+            hideMenuWithAnimation();
+            realGame.getFileTransferUi().showSendDialog();
+        }, game.getString(R.string.file_transfer_send_title)));
 
         actions.add(new GameMenuAction("copy", R.string.game_menu_copy, R.drawable.ic_copy, GameMenuSection.HOTKEYS, 10, false, true, true, v -> runHotkey(new short[]{(short) VirtualKeyboardVkCode.VKCode.VK_LCONTROL.getCode(), (short) VirtualKeyboardVkCode.VKCode.VK_C.getCode()})));
         actions.add(new GameMenuAction("paste", R.string.game_menu_paste, R.drawable.ic_paste, GameMenuSection.HOTKEYS, 20, false, true, true, v -> runHotkey(new short[]{(short) VirtualKeyboardVkCode.VKCode.VK_LCONTROL.getCode(), (short) VirtualKeyboardVkCode.VKCode.VK_V.getCode()})));
@@ -1896,14 +1905,32 @@ public class GameMenuFragment extends Fragment {
             List<NvHTTP.DisplayInfo> unavailable = new ArrayList<>();
             String error = null;
             try {
+                // The display this stream captures comes first and is what the single-display case adjusts.
+                // With several displays, the host's primary one (what an empty selector resolves to) is often
+                // another monitor than the streamed one.
+                NvHTTP.DisplayInfo current = null;
+                try {
+                    current = DisplayScaleSession.currentCapture(conn, 2);
+                } catch (Exception e) {
+                    com.limelight.LimeLog.warning("DPI: current capture unavailable: " + e.getMessage());
+                }
+                if (current != null) {
+                    if (current.supportsScale()) {
+                        scalable.add(current);
+                    } else {
+                        unavailable.add(current);
+                    }
+                }
                 List<NvHTTP.DisplayInfo> rawDisplays = conn.getDisplays();
-                if (rawDisplays == null || rawDisplays.isEmpty()) {
+                if ((rawDisplays == null || rawDisplays.isEmpty()) && current == null) {
                     // Nothing enumerated: let the host resolve its primary display.
                     rawDisplays = new ArrayList<>();
                     rawDisplays.add(new NvHTTP.DisplayInfo("", "", ""));
+                } else if (rawDisplays == null) {
+                    rawDisplays = new ArrayList<>();
                 }
                 for (NvHTTP.DisplayInfo display : rawDisplays) {
-                    if (display == null) {
+                    if (display == null || (current != null && containsDisplay(java.util.Collections.singletonList(current), display))) {
                         continue;
                     }
                     // /displays is a snapshot and its DPI probe can fail transiently (virtual
@@ -2109,6 +2136,9 @@ public class GameMenuFragment extends Fragment {
     private boolean isCurrentStreamDisplay(NvHTTP.DisplayInfo info) {
         if (game == null || info == null) {
             return false;
+        }
+        if (info.currentCapture) {
+            return true;
         }
         android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(game);
         String currentDisplay = prefs.getString("last_stream_display_name", "");
