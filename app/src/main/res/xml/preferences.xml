@@ -222,13 +222,17 @@
             android:summary="@string/summary_automatic_reconnect_enabled"
             android:defaultValue="true" />
         <CheckBoxPreference
+            android:key="checkbox_background_keep_alive"
+            android:title="@string/title_background_keep_alive"
+            android:summary="@string/summary_background_keep_alive"
+            android:defaultValue="true" />
+        <CheckBoxPreference
             android:key="checkbox_background_reconnect_enabled"
             android:title="@string/title_background_reconnect_enabled"
             android:summary="@string/summary_background_reconnect_enabled"
             android:defaultValue="true" />
         <com.limelight.preferences.SeekBarPreference
             android:key="seekbar_background_reconnect_timeout"
-            android:dependency="checkbox_background_reconnect_enabled"
             android:title="@string/title_background_reconnect_timeout"
             android:summary="@string/summary_background_reconnect_timeout"
             android:text="@string/suffix_background_reconnect_timeout_minutes"

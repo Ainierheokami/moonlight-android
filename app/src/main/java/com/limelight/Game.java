@@ -231,6 +231,21 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private android.widget.Button reconnectionCancelButton;
     private Handler disconnectHandler = new Handler();
     private Runnable delayedSuspendRunnable;
+    // Background playback: the stream stays connected while the app is in the background (video decoded
+    // offscreen, audio playing, a notification to come back), like a video player.
+    private boolean keepAliveServiceStarted;
+    private boolean decoderParkedOffscreen;
+    private boolean pausedWithKeepAlive;
+    private final Runnable keepAliveTimeoutRunnable = () -> {
+        // In the background longer than the timeout from Settings: end the stream, as returning after the
+        // timeout did before.
+        Log.i("MoonReconnect", "[Game] keep-alive: background timeout, ending the stream");
+        pausedWithKeepAlive = false;
+        if (!isFinishing()) {
+            stopConnection();
+            finish();
+        }
+    };
     private Runnable screenshotPrecacheRunnable;
     private boolean shouldReconnectOnForeground = false;
     private final Object automaticReconnectLock = new Object();
@@ -1576,6 +1591,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         unregisterGameMenuBackCallback();
         cancelAutomaticReconnect(true);
         stopClipboardSync();
+        stopKeepAliveService();
         super.onDestroy();
         stopScreenshotPrecache();
 
@@ -1611,6 +1627,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void suspendConnection() {
         Log.i("MoonReconnect", "[Game] suspendConnection: full background suspension");
+        stopKeepAliveService();
+        decoderParkedOffscreen = false;
         
         isBackgroundSuspended = true;
         backgroundStartTime = System.currentTimeMillis();
@@ -1668,6 +1686,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (intent != null && intent.getBooleanExtra("keep_alive_return", false)) {
+            // Back from the keep-alive notification: the stream's own launch intent stays.
+            Log.i("MoonReconnect", "[Game] onNewIntent: back from the keep-alive notification");
+            return;
+        }
         Log.i("MoonReconnect", "[Game] onNewIntent: updating intent");
         setIntent(intent);
     }
@@ -1699,6 +1722,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         } else if (touchTestMode) {
             // Nothing to suspend: the test has no host connection.
             logTouchTest(TouchTestLog.Category.INFO, null, "activity paused");
+        } else if (canKeepAliveInBackground()) {
+            // Background playback: keep the connection; the surface callbacks park the decoder offscreen.
+            Log.i("MoonReconnect", "[Game] onPause: keeping the stream alive in the background");
+            pausedWithKeepAlive = true;
+            backgroundStartTime = System.currentTimeMillis();
+            if (prefConfig.backgroundReconnectTimeout > 0) {
+                disconnectHandler.postDelayed(keepAliveTimeoutRunnable, prefConfig.backgroundReconnectTimeout * 60_000L);
+            }
         } else {
             // Robust Reconnection: 延迟挂起
             Log.i("MoonReconnect", "[Game] onPause: scheduling delayed suspension");
@@ -1801,6 +1832,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         
         // 停止之前的挂起计划
         disconnectHandler.removeCallbacks(delayedSuspendRunnable);
+        disconnectHandler.removeCallbacks(keepAliveTimeoutRunnable);
+        if (pausedWithKeepAlive) {
+            pausedWithKeepAlive = false;
+            backgroundStartTime = 0;
+        }
         
         // 恢复界面：如果是快速恢复（未真正挂起连接且未处于连接中），则立即淡出遮罩层
         // 如果是后台挂起（需要重连）或正在连接中，则保持遮罩层，直到连接建立后（connectionStarted）再淡出
@@ -3675,6 +3711,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void stopConnection() {
         disconnectHandler.removeCallbacks(delayedSuspendRunnable);
+        disconnectHandler.removeCallbacks(keepAliveTimeoutRunnable);
+        stopKeepAliveService();
         stopIdleDisconnectMonitor();
         stopClipboardSync();
         if (connecting || connected) {
@@ -3844,6 +3882,46 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             fileTransferManager.stop();
             fileTransferManager = null;
             fileTransferUi.attach(null);
+        }
+    }
+
+    /** Background playback is on and possible here (setOutputSurface needs API 23). */
+    private boolean canKeepAliveInBackground() {
+        return prefConfig != null && prefConfig.backgroundKeepAlive && connected && !touchTestMode
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M;
+    }
+
+    private static final int REQUEST_NOTIFICATION_PERMISSION = 0x5702;
+
+    private void startKeepAliveServiceIfEnabled() {
+        if (keepAliveServiceStarted || prefConfig == null || !prefConfig.backgroundKeepAlive || touchTestMode
+                || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(this);
+            if (!prefs.getBoolean("keep_alive_notification_asked", false)) {
+                // Asked once; without it the stream still stays alive, only the notification is hidden.
+                prefs.edit().putBoolean("keep_alive_notification_asked", true).apply();
+                requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATION_PERMISSION);
+            }
+        }
+        String title = pcName != null && appName != null ? pcName + " · " + appName : pcName;
+        keepAliveServiceStarted = true;
+        com.limelight.heokami.StreamKeepAliveService.start(this, title, () -> {
+            // "Disconnect" in the notification (or the task swiped away): end the stream like leaving it.
+            if (!isFinishing()) {
+                stopConnection();
+                finish();
+            }
+        });
+    }
+
+    private void stopKeepAliveService() {
+        if (keepAliveServiceStarted) {
+            keepAliveServiceStarted = false;
+            com.limelight.heokami.StreamKeepAliveService.stop(this);
         }
     }
 
@@ -4383,6 +4461,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
                 displayedFailureDialog = false;
                 scheduleAutomaticReconnectAttemptReset();
+                startKeepAliveServiceIfEnabled();
 
                 if (spinner != null) {
                     spinner.dismiss();
@@ -4590,6 +4669,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
 
+        if (decoderParkedOffscreen) {
+            // Back from background playback: the decoder kept running offscreen, render to the window again.
+            Log.i("MoonReconnect", "[Game] surfaceCreated: decoder back from offscreen");
+            decoderParkedOffscreen = false;
+            decoderRenderer.setRenderTarget(holder);
+        }
+
         // 如果我们需要重新连接，在这里开始
         if (isBackgroundSuspended && shouldReconnectOnForeground && lastHost != null) {
             Log.i("MoonReconnect", "[Game] surfaceCreated: starting connection after background");
@@ -4605,6 +4691,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         Log.i("MoonReconnect", "[Game] surfaceDestroyed");
         if (!surfaceCreated) {
             Log.w("MoonReconnect", "[Game] surfaceDestroyed called before surfaceCreated, ignoring safely.");
+            return;
+        }
+
+        if (attemptedConnection && connected && !isFinishing() && !isBackgroundSuspended
+                && canKeepAliveInBackground() && decoderRenderer.detachToOffscreen()) {
+            // Background playback: the stream keeps running without a window.
+            Log.i("MoonReconnect", "[Game] surfaceDestroyed: decoder parked offscreen, stream stays connected");
+            disconnectHandler.removeCallbacks(delayedSuspendRunnable);
+            decoderParkedOffscreen = true;
             return;
         }
 

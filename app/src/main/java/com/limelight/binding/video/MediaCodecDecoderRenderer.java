@@ -27,6 +27,9 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Context;
 import android.media.MediaCodec;
+import android.graphics.ImageFormat;
+import android.media.Image;
+import android.media.ImageReader;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaCodec.BufferInfo;
@@ -318,6 +321,64 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return decoderInfo;
     }
 
+    // While the stream runs in the background (no window, so no surface), decoded frames go to this
+    // offscreen reader and are dropped: the codec keeps its reference frames and the connection stays up.
+    private ImageReader offscreenReader;
+    private HandlerThread offscreenThread;
+
+    /**
+     * The window's surface is about to go away but the stream should keep running (background playback):
+     * move the decoder's output to an offscreen surface. Call from surfaceDestroyed, while the old surface
+     * is still valid. False when that isn't possible (API &lt; 23, no codec yet, or the codec refused); the
+     * caller then stops the stream as before.
+     */
+    public synchronized boolean detachToOffscreen() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || videoDecoder == null || isDecoderReleased() || stopping) {
+            return false;
+        }
+        try {
+            if (offscreenReader == null) {
+                offscreenThread = new HandlerThread("VideoOffscreen");
+                offscreenThread.start();
+                offscreenReader = ImageReader.newInstance(Math.max(16, initialWidth), Math.max(16, initialHeight),
+                        ImageFormat.PRIVATE, 3);
+                offscreenReader.setOnImageAvailableListener(reader -> {
+                    try {
+                        Image image = reader.acquireLatestImage();
+                        if (image != null) {
+                            image.close();
+                        }
+                    } catch (Exception ignored) {
+                        // Reader closed under us.
+                    }
+                }, new Handler(offscreenThread.getLooper()));
+            }
+            videoDecoder.setOutputSurface(offscreenReader.getSurface());
+            foreground = false;
+            LimeLog.info("Decoder output moved offscreen (stream continues in the background)");
+            return true;
+        } catch (Exception e) {
+            LimeLog.warning("Unable to move decoder output offscreen: " + e.getMessage());
+            releaseOffscreen();
+            return false;
+        }
+    }
+
+    public synchronized boolean isOffscreen() {
+        return offscreenReader != null;
+    }
+
+    private synchronized void releaseOffscreen() {
+        if (offscreenReader != null) {
+            offscreenReader.close();
+            offscreenReader = null;
+        }
+        if (offscreenThread != null) {
+            offscreenThread.quitSafely();
+            offscreenThread = null;
+        }
+    }
+
     public void setRenderTarget(SurfaceHolder renderTarget) {
         Log.i("MoonDebug", "[Decoder] setRenderTarget: renderTarget=" + (renderTarget != null));
         this.renderTarget = renderTarget;
@@ -331,6 +392,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     videoDecoder.setOutputSurface(renderTarget.getSurface());
                     Log.i("MoonDebug", "[Decoder] setRenderTarget: decoder output surface updated");
+                    if (isOffscreen()) {
+                        // Back from the background: render to the window again.
+                        releaseOffscreen();
+                        foreground = true;
+                    }
                 } else {
                     Log.w("MoonDebug", "[Decoder] setRenderTarget: dynamic surface update requires API 23+, current is " + Build.VERSION.SDK_INT);
                 }
@@ -709,7 +775,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         LimeLog.info("Configuring with format: "+format);
 
-        videoDecoder.configure(format, renderTarget.getSurface(), null, 0);
+        videoDecoder.configure(format, offscreenReader != null ? offscreenReader.getSurface() : renderTarget.getSurface(), null, 0);
 
         configuredFormat = format;
 
@@ -1534,6 +1600,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     @Override
     public void cleanup() {
         Log.i("MoonDebug", "[Decoder] cleanup");
+        releaseOffscreen();
         if (videoDecoder != null && !decoderReleased) {
             try {
                 videoDecoder.release();

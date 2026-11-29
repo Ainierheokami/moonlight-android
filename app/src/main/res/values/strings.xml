@@ -303,7 +303,7 @@
     <string name="automatic_reconnect_status">Connection lost. Reconnecting (%1$d/%2$d)…</string>
     <string name="automatic_reconnect_cancel">Cancel reconnect</string>
     <string name="title_background_reconnect_timeout">Background reconnect timeout</string>
-    <string name="summary_background_reconnect_timeout">Maximum time to wait before attempting to reconnect (0 = never timeout)</string>
+    <string name="summary_background_reconnect_timeout">Longest time in the background (kept streaming or waiting to reconnect) before the stream ends (0 = no limit)</string>
     <string name="suffix_background_reconnect_timeout_minutes">minutes</string>
 
     <!-- Help strings -->
@@ -1055,5 +1055,16 @@
     <string name="file_transfer_send_failed">发送文件失败：%1$s</string>
     <string name="file_transfer_host_pasting">主机正在粘贴 · %1$d%%</string>
     <string name="file_transfer_host_pasted">主机已粘贴完成</string>
+    <string name="file_transfer_copy_again">串流重连过，请在主机上重新复制文件后再保存</string>
     <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
+
+    <!-- Background playback -->
+    <string name="title_background_keep_alive">后台保持串流</string>
+    <string name="summary_background_keep_alive">切到后台或打开文件选择器时不断开：声音继续，画面在后台解码，通知栏可返回或断开（需要 Android 6.0 以上）</string>
+    <string name="stream_keep_alive_channel">后台串流</string>
+    <string name="stream_keep_alive_channel_desc">串流在后台保持连接时显示</string>
+    <string name="stream_keep_alive_title">Moonlight 串流中</string>
+    <string name="stream_keep_alive_text">串流在后台保持连接，点按返回</string>
+    <string name="stream_keep_alive_return">返回串流</string>
+    <string name="stream_keep_alive_disconnect">断开</string>
 </resources>

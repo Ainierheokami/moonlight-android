@@ -283,5 +283,16 @@
     <string name="file_transfer_send_failed">Sending files failed: %1$s</string>
     <string name="file_transfer_host_pasting">The host is pasting · %1$d%%</string>
     <string name="file_transfer_host_pasted">The host finished pasting</string>
+    <string name="file_transfer_copy_again">The stream reconnected; copy the files on the host again, then save them</string>
     <string name="file_transfer_picker_missing">No file picker is available on this device</string>
+
+    <!-- Background playback -->
+    <string name="title_background_keep_alive">Keep streaming in the background</string>
+    <string name="summary_background_keep_alive">Stay connected when switching away or opening a file picker: audio keeps playing, video is decoded in the background, and a notification returns to the stream or ends it (Android 6.0+)</string>
+    <string name="stream_keep_alive_channel">Background stream</string>
+    <string name="stream_keep_alive_channel_desc">Shown while a stream stays connected in the background</string>
+    <string name="stream_keep_alive_title">Moonlight is streaming</string>
+    <string name="stream_keep_alive_text">The stream stays connected in the background. Tap to return</string>
+    <string name="stream_keep_alive_return">Return to stream</string>
+    <string name="stream_keep_alive_disconnect">Disconnect</string>
 </resources>

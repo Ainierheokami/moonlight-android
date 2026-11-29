@@ -43,6 +43,10 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     private long lastSaveToast;
     private long lastSendToast;
     private boolean sendDoneShown;
+    // A picker result that came back while the stream was reconnecting (background playback off: opening the
+    // picker suspended the stream). Files picked to send are offered once the stream is back.
+    private List<Uri> pendingFiles;
+    private List<Uri> pendingFolders;
 
     public FileTransferUi(Game game) {
         this.game = game;
@@ -50,6 +54,14 @@ public final class FileTransferUi implements FileTransferManager.Listener {
 
     public void attach(FileTransferManager manager) {
         this.manager = manager;
+        if (manager != null && (pendingFiles != null || pendingFolders != null)) {
+            List<Uri> files = pendingFiles != null ? pendingFiles : Collections.<Uri>emptyList();
+            List<Uri> folders = pendingFolders != null ? pendingFolders : Collections.<Uri>emptyList();
+            pendingFiles = null;
+            pendingFolders = null;
+            sendDoneShown = false;
+            manager.offer(files, folders);
+        }
     }
 
     public FileTransferManager getManager() {
@@ -125,7 +137,12 @@ public final class FileTransferUi implements FileTransferManager.Listener {
                 && requestCode != REQUEST_SEND_FOLDER) {
             return false;
         }
-        if (resultCode != Activity.RESULT_OK || data == null || manager == null) {
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            return true;
+        }
+        if (manager == null && requestCode == REQUEST_SAVE_FOLDER) {
+            // The stream reconnected while the picker was open: the host's list went with the old connection.
+            toast(game.getString(R.string.file_transfer_copy_again), true);
             return true;
         }
         if (requestCode == REQUEST_SAVE_FOLDER) {
@@ -153,11 +170,17 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             } else if (data.getData() != null) {
                 uris.add(data.getData());
             }
+            if (manager == null) {
+                pendingFiles = uris;
+                return true;
+            }
             sendDoneShown = false;
             manager.offer(uris, Collections.<Uri>emptyList());
         } else {
             Uri tree = data.getData();
-            if (tree != null) {
+            if (tree != null && manager == null) {
+                pendingFolders = Collections.singletonList(tree);
+            } else if (tree != null) {
                 sendDoneShown = false;
                 manager.offer(Collections.<Uri>emptyList(), Collections.singletonList(tree));
             }
