@@ -735,7 +735,6 @@
     <string name="game_menu_section_custom_hotkeys">自定义热键</string>
     <string name="game_menu_edit_hotkeys">编辑热键</string>
     <string name="game_menu_floating_keyboard">悬浮键盘</string>
-    <string name="game_menu_full_keyboard">全屏键盘</string>
     <string name="game_menu_section_screen_overlay">屏幕叠加</string>
     <string name="virtual_keyboard_menu_exit_edit">退出编辑</string>
     <string name="macro_editor_empty">暂无宏动作，点击“新增宏”开始配置</string>
@@ -1047,6 +1046,10 @@
     <string name="stream_keep_alive_channel">后台串流</string>
     <string name="stream_keep_alive_channel_desc">串流在后台保持连接时显示</string>
     <string name="stream_keep_alive_title">Moonlight 串流中</string>
+    <string name="file_transfer_pick_image">图片（粘贴为图片）</string>
+    <string name="file_transfer_image_sent">图片已放到主机剪贴板，直接粘贴即可</string>
+    <string name="game_menu_floating_mouse">悬浮鼠标</string>
+    <string name="floating_mouse_hint">单指移动 · 轻点左键 · 双指轻点右键 · 双指滑动滚动 · 轻点后按住拖动</string>
     <string name="stream_keep_alive_text">串流在后台保持连接，点按返回</string>
     <string name="stream_keep_alive_return">返回串流</string>
     <string name="stream_keep_alive_disconnect">断开</string>

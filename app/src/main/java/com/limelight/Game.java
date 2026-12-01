@@ -3842,6 +3842,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         },
                         payload -> {
                             try {
+                        image -> {
+                            try {
+                                syncManager.sendImageToHost(image);
+                            } catch (java.io.IOException e) {
+                                throw new RuntimeException(e.getMessage(), e);
+                            }
+                            return kotlin.Unit.INSTANCE;
+                        },
                                 syncManager.sendFileOffer(payload);
                             } catch (java.io.IOException e) {
                                 throw new RuntimeException(e.getMessage(), e);

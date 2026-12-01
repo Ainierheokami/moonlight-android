@@ -22,7 +22,6 @@
     <string name="game_menu_section_custom_hotkeys">Custom hotkeys</string>
     <string name="game_menu_edit_hotkeys">Edit hotkeys</string>
     <string name="game_menu_floating_keyboard">Floating keyboard</string>
-    <string name="game_menu_full_keyboard">Full-screen keyboard</string>
     <string name="game_menu_section_screen_overlay">Screen overlay</string>
     <string name="virtual_keyboard_menu_exit_edit">Exit editing</string>
     <string name="macro_editor_empty">No macro actions yet. Tap \"Add macro\" to get started</string>
@@ -306,4 +305,8 @@
     <string name="stream_keep_alive_text">The stream stays connected in the background. Tap to return</string>
     <string name="stream_keep_alive_return">Return to stream</string>
     <string name="stream_keep_alive_disconnect">Disconnect</string>
+    <string name="file_transfer_pick_image">Image (paste as a picture)</string>
+    <string name="file_transfer_image_sent">The image is on the host clipboard, ready to paste</string>
+    <string name="game_menu_floating_mouse">Floating mouse</string>
+    <string name="floating_mouse_hint">Drag to move · tap to click · two-finger tap to right-click · two-finger drag to scroll · tap then hold to drag</string>
 </resources>

@@ -603,9 +603,9 @@ public class GameMenuFragment extends Fragment {
                 Log.e("GameMenuFragment", "Error showing floating keyboard", e);
             }
         }));
-        actions.add(new GameMenuAction("full_keyboard", R.string.game_menu_full_keyboard, R.drawable.ic_full_keyboard, GameMenuSection.INPUT, 30, false, true, true, v -> {
+        actions.add(new GameMenuAction("floating_mouse", R.string.game_menu_floating_mouse, R.drawable.ic_floating_mouse, GameMenuSection.INPUT, 30, false, true, realGame != null, v -> {
             hideMenuWithAnimation();
-            VirtualKeyboardDialogFragment.show(realGame);
+            FloatingMouseOverlay.toggle(realGame);
         }));
         actions.add(new GameMenuAction("send_clipboard", R.string.game_menu_send_clipboard_content, R.drawable.ic_clipboard, GameMenuSection.INPUT, 40, false, true, true, v -> {
             hideMenuWithAnimation();

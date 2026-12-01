@@ -34,6 +34,7 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     public static final int REQUEST_SAVE_FOLDER = 0x5F01;
     public static final int REQUEST_SEND_FILES = 0x5F02;
     public static final int REQUEST_SEND_FOLDER = 0x5F03;
+    public static final int REQUEST_SEND_IMAGE = 0x5F04;
 
     private static final String PREF_SAVE_TREE = "file_transfer_save_tree";
     // The host stopped asking for chunks this long ago: its paste ended or was given up.
@@ -53,6 +54,7 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     // picker suspended the stream). Files picked to send are offered once the stream is back.
     private List<Uri> pendingFiles;
     private List<Uri> pendingFolders;
+    private Uri pendingImage;
 
     public FileTransferUi(Game game) {
         this.game = game;
@@ -76,6 +78,11 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             pendingFolders = null;
             sendDoneShown = false;
             manager.offer(files, folders);
+        }
+        if (manager != null && pendingImage != null) {
+            Uri image = pendingImage;
+            pendingImage = null;
+            manager.sendImage(image);
         }
     }
 
@@ -123,7 +130,7 @@ public final class FileTransferUi implements FileTransferManager.Listener {
         builder.setNegativeButton(android.R.string.cancel, null).show();
     }
 
-    /** "Send files to the host": files, or a whole folder. */
+    /** "Send files to the host": an image to paste as a picture, files, or a whole folder. */
     public void showSendDialog() {
         if (manager == null && game.isTouchTestMode()) {
             playDemo(FileTransferProgressCard.Direction.SEND);
@@ -134,6 +141,7 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             return;
         }
         CharSequence[] items = {
+                game.getString(R.string.file_transfer_pick_image),
                 game.getString(R.string.file_transfer_pick_files),
                 game.getString(R.string.file_transfer_pick_folder),
         };
@@ -141,6 +149,12 @@ public final class FileTransferUi implements FileTransferManager.Listener {
                 .setTitle(R.string.file_transfer_send_title)
                 .setItems(items, (d, which) -> {
                     if (which == 0) {
+                        // An image goes on the host's clipboard as a picture: chats and editors paste it
+                        // inline, where a file list would paste as an attachment or not at all.
+                        launch(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                .addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("image/*"), REQUEST_SEND_IMAGE);
+                    } else if (which == 1) {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                 .addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("*/*")
@@ -157,7 +171,7 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     /** Game forwards its activity results here; true when it was one of ours. */
     public boolean onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode != REQUEST_SAVE_FOLDER && requestCode != REQUEST_SEND_FILES
-                && requestCode != REQUEST_SEND_FOLDER) {
+                && requestCode != REQUEST_SEND_FOLDER && requestCode != REQUEST_SEND_IMAGE) {
             return false;
         }
         if (resultCode != Activity.RESULT_OK || data == null) {
@@ -181,6 +195,16 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             }
             prefs().edit().putString(PREF_SAVE_TREE, tree.toString()).apply();
             startSave(tree);
+        } else if (requestCode == REQUEST_SEND_IMAGE) {
+            Uri image = data.getData();
+            if (image == null) {
+                return true;
+            }
+            if (manager == null) {
+                pendingImage = image;
+                return true;
+            }
+            manager.sendImage(image);
         } else if (requestCode == REQUEST_SEND_FILES) {
             List<Uri> uris = new ArrayList<>();
             ClipData clip = data.getClipData();
@@ -233,6 +257,11 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             card.finish(true, game.getString(R.string.file_transfer_saved, files),
                     saveFolderName != null ? game.getString(R.string.file_transfer_card_saved_in, saveFolderName) : null);
         }
+    }
+
+    @Override
+    public void onImageSent() {
+        toast(game.getString(R.string.file_transfer_image_sent), false);
     }
 
     @Override

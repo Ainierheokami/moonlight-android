@@ -20,6 +20,8 @@ class FileTransferManager(
     private val nvHttp: () -> NvHTTP?,
     /** Sends a kind 4 list to the host (inline, or as a blob behind a REF when it is long). Blocking. */
     private val sendOffer: (ByteArray) -> Unit,
+    /** Puts an image on the host's clipboard as a picture (inline PNG, or a blob behind a REF). Blocking. */
+    private val sendImageToClipboard: (Uri) -> Unit,
     private val listener: Listener,
 ) {
     interface Listener {
@@ -33,6 +35,9 @@ class FileTransferManager(
         fun onOfferSent(fileCount: Int, totalSize: Long)
 
         fun onOfferFailed(error: Throwable)
+
+        /** An image picked to paste as a picture is on the host's clipboard. */
+        fun onImageSent()
 
         /** The host is pasting what was sent from here; `loaded >= total` when it got everything. */
         fun onSendProgress(loaded: Long, total: Long, current: String?)
@@ -106,6 +111,20 @@ class FileTransferManager(
                 listener.onOfferSent(offer.items.count { !it.entry.dir }, offer.totalSize)
             } catch (e: Exception) {
                 LimeLog.warning("File transfer: offering files failed: ${e.message}")
+                listener.onOfferFailed(e)
+            }
+        }
+    }
+
+    /** Sends a picked image to the host's clipboard as a picture rather than a file. */
+    fun sendImage(image: Uri) {
+        if (stopped) return
+        io.execute {
+            try {
+                sendImageToClipboard(image)
+                listener.onImageSent()
+            } catch (e: Exception) {
+                LimeLog.warning("File transfer: sending an image failed: ${e.message}")
                 listener.onOfferFailed(e)
             }
         }

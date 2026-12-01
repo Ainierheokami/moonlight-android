@@ -164,39 +164,57 @@ class ClipboardSyncManager(
     }
 
     private fun trySendImage(uri: Uri): Boolean = try {
-        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-        when {
-            opts.outWidth <= 0 || opts.outHeight <= 0 -> false
-            opts.outWidth.toLong() * opts.outHeight > MAX_IMAGE_PIXELS -> {
-                LimeLog.info("Clipboard image too large (${opts.outWidth}x${opts.outHeight}), dropping")
-                false
-            }
-            else -> {
-                val bmp = context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it)
-                }
-                if (bmp == null) {
-                    false
-                } else {
-                    val out = ByteArrayOutputStream(64 * 1024)
-                    val ok = bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-                    bmp.recycle()
-                    if (ok) {
-                        sendPayloadOrBlob(
-                            MoonBridge.LI_CLIPBOARD_KIND_PNG,
-                            MIME_PNG,
-                            out.toByteArray(),
-                            "图片",
-                        )
-                    }
-                    ok
-                }
-            }
+        val png = encodePng(uri)
+        if (png != null) {
+            sendPayloadOrBlob(MoonBridge.LI_CLIPBOARD_KIND_PNG, MIME_PNG, png, "图片")
         }
+        png != null
     } catch (t: Throwable) {
         LimeLog.warning("Clipboard image encode failed: ${t.message}")
         false
+    }
+
+    /** The image at [uri] re-encoded as PNG; null when it doesn't decode or is too large. */
+    private fun encodePng(uri: Uri): ByteArray? {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+        if (opts.outWidth.toLong() * opts.outHeight > MAX_IMAGE_PIXELS) {
+            LimeLog.info("Clipboard image too large (${opts.outWidth}x${opts.outHeight}), dropping")
+            return null
+        }
+        val bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+        val out = ByteArrayOutputStream(64 * 1024)
+        val ok = bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        bmp.recycle()
+        return if (ok) out.toByteArray() else null
+    }
+
+    /**
+     * Blocking: puts a picked image on the host's clipboard as a picture (what copying an image here does,
+     * whatever the image sync setting), so it pastes into chats and editors rather than as a file.
+     * Call off the main thread.
+     */
+    @Throws(java.io.IOException::class)
+    fun sendImageToHost(uri: Uri) {
+        val encoded: ByteArray? = try {
+            encodePng(uri)
+        } catch (e: java.io.IOException) {
+            throw e
+        } catch (t: Throwable) {
+            throw java.io.IOException(t.message ?: t.javaClass.simpleName, t)
+        }
+        val png = encoded ?: throw java.io.IOException("Not an image, or larger than the clipboard allows")
+        if (png.size > BLOB_MAX_BYTES) throw java.io.IOException("Image too large for the clipboard")
+        // The next focus poll would otherwise send it again if it is also on this device's clipboard.
+        lastDispatchedFingerprint = fingerprint(MoonBridge.LI_CLIPBOARD_KIND_PNG, png)
+        if (png.size <= MAX_PAYLOAD_BYTES) {
+            sendInlinePayload(MoonBridge.LI_CLIPBOARD_KIND_PNG, png)
+            return
+        }
+        val nvHttp = nvHttpProvider?.get() ?: throw java.io.IOException("Not connected to the host")
+        val result = withBlobRetry("upload image") { nvHttp.uploadClipboardBlob(MIME_PNG, png) }
+        sendInlinePayload(MoonBridge.LI_CLIPBOARD_KIND_REF, buildRefPayload(result.id, result.mime, result.size))
     }
 
     /**

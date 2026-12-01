@@ -428,7 +428,6 @@
     <string name="game_menu_section_custom_hotkeys">自訂熱鍵</string>
     <string name="game_menu_edit_hotkeys">編輯熱鍵</string>
     <string name="game_menu_floating_keyboard">懸浮鍵盤</string>
-    <string name="game_menu_full_keyboard">全螢幕鍵盤</string>
     <string name="game_menu_section_screen_overlay">螢幕疊加</string>
     <string name="virtual_keyboard_menu_exit_edit">結束編輯</string>
     <string name="macro_editor_empty">尚無巨集動作，點擊「新增巨集」開始設定</string>
