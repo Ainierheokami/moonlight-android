@@ -67,10 +67,11 @@ public interface GameMenuHost {
 
     void quitAndDisconnect();
 
-    void recreateConnectionWithDisplay(String displayName);
-
-    /** {@code overrideUseVdd}: null keeps the current setting. Matches Game's overload. */
-    void recreateConnectionWithDisplay(String displayName, Boolean overrideUseVdd);
+    /**
+     * Saves the host display to stream and reconnects with it, keeping the screen combination.
+     * {@code displayId} empty with {@code useVdd}: let the host create a virtual display.
+     */
+    void switchHostDisplay(String displayId, boolean useVdd, String label);
 
     LayoutProfileDialogs.StreamContext createKeyboardLayoutContext();
 

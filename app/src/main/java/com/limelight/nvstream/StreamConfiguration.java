@@ -31,7 +31,6 @@ public class StreamConfiguration {
     private boolean persistGamepadsAfterDisconnect;
     private boolean useVdd;
     private int customScreenMode;
-    private int customVddScreenMode;
 
     public static class Builder {
         private StreamConfiguration config = new StreamConfiguration();
@@ -82,10 +81,6 @@ public class StreamConfiguration {
             return this;
         }
 
-        public StreamConfiguration.Builder setCustomVddScreenMode(int mode) {
-            config.customVddScreenMode = mode;
-            return this;
-        }
         
         public StreamConfiguration.Builder setEnableSops(boolean enable) {
             config.sops = enable;
@@ -174,7 +169,6 @@ public class StreamConfiguration {
         this.supportedVideoFormats = MoonBridge.VIDEO_FORMAT_H264;
         this.attachedGamepadMask = 0;
         this.customScreenMode = -1;
-        this.customVddScreenMode = -1;
     }
     
     public int getWidth() {
@@ -225,9 +219,6 @@ public class StreamConfiguration {
         return customScreenMode;
     }
 
-    public int getCustomVddScreenMode() {
-        return customVddScreenMode;
-    }
     
     public int getMaxPacketSize() {
         return maxPacketSize;

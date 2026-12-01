@@ -153,18 +153,11 @@
             android:summary="@string/summary_stream_enhance_use_vdd"
             android:defaultValue="false" />
         <com.limelight.preferences.SettingsListPreference
-            android:key="list_stream_enhance_screen_mode"
-            android:title="@string/title_stream_enhance_screen_mode"
-            android:summary="@string/summary_stream_enhance_screen_mode"
-            android:entries="@array/stream_enhance_mode_names"
-            android:entryValues="@array/stream_enhance_mode_values"
-            android:defaultValue="-1" />
-        <com.limelight.preferences.SettingsListPreference
-            android:key="list_stream_enhance_vdd_mode"
-            android:title="@string/title_stream_enhance_vdd_mode"
-            android:summary="@string/summary_stream_enhance_vdd_mode"
-            android:entries="@array/stream_enhance_mode_names"
-            android:entryValues="@array/stream_enhance_mode_values"
+            android:key="list_host_screen_combination"
+            android:title="@string/title_host_screen_combination"
+            android:summary="@string/summary_host_screen_combination"
+            android:entries="@array/host_screen_combination_names"
+            android:entryValues="@array/host_screen_combination_values"
             android:defaultValue="-1" />
         <EditTextPreference
             android:layout="@layout/settings_pref_item"

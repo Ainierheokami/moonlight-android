@@ -3,6 +3,8 @@ package com.limelight;
 import com.limelight.utils.AppExecutors;
 import com.limelight.utils.FloatingPanelTouchRouter;
 import com.limelight.binding.input.touch.TwoFingerTapDetector;
+import com.limelight.heokami.hostdisplay.HostDisplaySelection;
+import com.limelight.heokami.hostdisplay.HostDisplayStore;
 import com.limelight.heokami.touchtest.TouchTestConnection;
 import com.limelight.heokami.touchtest.TouchTestLog;
 import com.limelight.heokami.touchtest.TouchTestPanel;
@@ -193,18 +195,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private int suppressPipRefCount = 0;
     private String pcName;
 
-    // 新增：标记是否需要恢复流
-    private boolean tempDisableForceResume = false;
-    private static final String PREF_LAST_STREAM_DISPLAY_NAME = "last_stream_display_name";
-    private static final String PREF_LAST_STREAM_DISPLAY_USE_VDD = "last_stream_display_use_vdd";
     private static final String PREF_STREAM_AUDIO_GAIN_PREFIX = "stream_audio_gain_";
     private static final String PREF_STREAM_AUDIO_GAIN_GLOBAL = "stream_audio_gain_global";
     public static final int STREAM_AUDIO_GAIN_MIN_PERCENT = 50;
     public static final int STREAM_AUDIO_GAIN_MAX_PERCENT = 2000;
     public static final int STREAM_AUDIO_GAIN_DEFAULT_PERCENT = 100;
-    // 新增：内存覆盖变量，隔离竞态条件，保证实时切换显示器时不污染 SharedPreferences 且 100% 成功切换
-    private String tempOverrideDisplayName = null;
-    private Boolean tempOverrideUseVdd = null;
     /** Ends the stream after a period without input (null when disabled). */
     private com.limelight.heokami.IdleDisconnectMonitor idleDisconnectMonitor;
     private com.limelight.utils.OverlayAlertDialog idleWarningDialog;
@@ -212,8 +207,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     /** Saved-DPI auto-apply and physical-display restore for this host (lazy). */
     private com.limelight.heokami.DisplayScaleSession displayScaleSession;
-    private Boolean tempOverrideForceResume = null;
+    /** The old connection is being torn down for a host display switch; its exit is not an error. */
     private boolean isSwitchingDisplay = false;
+    /** The next connection must /launch (not /resume) so the host applies the new display selection. */
     private boolean isSwitchingDisplayForcedRelaunch = false;
     private String appName;
     private NvApp app;
@@ -851,7 +847,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             LimeLog.info("Using device-specific bitrate: " + deviceBitrate);
         }
 
-        applyLastStreamDisplayOverride();
         applyStreamEnhanceSuppressVideoMode();
         chosenFrameRate = Math.min(chosenFrameRate, prefConfig.fps);
 
@@ -862,9 +857,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setApp(app)
                 .setBitrate(prefConfig.bitrate)
                 .setEnableSops(prefConfig.enableSops)
-                .setUseVdd(prefConfig.streamEnhanceUseVdd)
-                .setCustomScreenMode(prefConfig.streamEnhanceScreenMode)
-                .setCustomVddScreenMode(prefConfig.streamEnhanceVddMode)
+                .setUseVdd(prefConfig.hostDisplay.getUseVdd())
+                .setCustomScreenMode(prefConfig.hostDisplay.getScreenMode())
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
                 .setMaxPacketSize(1392)
                 .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO) // NvConnection will perform LAN and VPN detection
@@ -884,7 +878,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 new ComputerDetails.AddressTuple(host, port),
                 httpsPort, uniqueId, config,
                 PlatformBinding.getCryptoProvider(this), serverCert,
-                prefConfig.streamEnhanceDisplayName, prefConfig.forceResumeCurrentSession, false);
+                prefConfig.hostDisplay.getDisplayId(), prefConfig.forceResumeCurrentSession, false);
         screenshotCaptureRequested = false;
         controllerHandler = new ControllerHandler(this, conn, this, prefConfig);
         keyboardTranslator = new KeyboardTranslator();
@@ -3761,8 +3755,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (session == null || prefConfig == null) {
             return;
         }
-        final boolean virtual = prefConfig.streamEnhanceUseVdd;
-        final String targetDisplay = prefConfig.streamEnhanceDisplayName;
+        final boolean virtual = prefConfig.hostDisplay.getUseVdd();
+        final String targetDisplay = prefConfig.hostDisplay.getDisplayId();
         AppExecutors.execute(() -> {
             try {
                 // Give the host a moment to finish (re)creating / configuring the display.
@@ -3842,15 +3836,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         },
                         payload -> {
                             try {
-                        image -> {
-                            try {
-                                syncManager.sendImageToHost(image);
+                                syncManager.sendFileOffer(payload);
                             } catch (java.io.IOException e) {
                                 throw new RuntimeException(e.getMessage(), e);
                             }
                             return kotlin.Unit.INSTANCE;
                         },
-                                syncManager.sendFileOffer(payload);
+                        image -> {
+                            try {
+                                syncManager.sendImageToHost(image);
                             } catch (java.io.IOException e) {
                                 throw new RuntimeException(e.getMessage(), e);
                             }
@@ -3946,28 +3940,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         super.onActivityResult(requestCode, resultCode, data);
     }
 
-    private void applyLastStreamDisplayOverride() {
-        if (prefConfig == null) {
-            return;
-        }
-
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        String lastDisplayName = prefs.getString(PREF_LAST_STREAM_DISPLAY_NAME, "");
-        boolean lastDisplayUseVdd = prefs.getBoolean(PREF_LAST_STREAM_DISPLAY_USE_VDD, false);
-        if ((lastDisplayName == null || lastDisplayName.trim().isEmpty()) && !lastDisplayUseVdd) {
-            return;
-        }
-
-        prefConfig.streamEnhanceDisplayName = lastDisplayName == null ? "" : lastDisplayName.trim();
-        prefConfig.streamEnhanceUseVdd = lastDisplayUseVdd;
-        if (!lastDisplayUseVdd) {
-            prefConfig.streamEnhanceVddMode = -1;
-        }
-        prefConfig.forceResumeCurrentSession = false;
-        LimeLog.info("Using last stream display selection: " + prefConfig.streamEnhanceDisplayName
-                + ", useVdd=" + prefConfig.streamEnhanceUseVdd);
-    }
-
     private void applyStreamEnhanceSuppressVideoMode() {
         if (prefConfig == null || !prefConfig.streamEnhanceSuppressVideo) {
             return;
@@ -3980,89 +3952,60 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         LimeLog.info("Stream enhance suppress-video mode active: using 640x360 @ 1 FPS, 500 Kbps");
     }
 
-    public void recreateConnectionWithDisplay(final String displayName) {
-        recreateConnectionWithDisplay(displayName, null);
+    /** GameMenuHost: stream {@code displayId} (empty with {@code useVdd}: a new VDD) in the current screen mode. */
+    @Override
+    public void switchHostDisplay(String displayId, boolean useVdd, String label) {
+        HostDisplaySelection saved = HostDisplayStore.load(this);
+        applyHostDisplaySelection(saved.withTarget(displayId == null ? "" : displayId, useVdd,
+                label == null ? "" : label));
     }
 
-    public void recreateConnectionWithDisplay(final String displayName, final Boolean overrideUseVdd) {
+    /**
+     * Saves {@code selection} and, when it changes what this stream asked the host for, reconnects
+     * with a fresh /launch so the host applies it. Returns false when the stream keeps running.
+     */
+    public boolean applyHostDisplaySelection(HostDisplaySelection selection) {
+        HostDisplayStore.save(this, selection);
+        HostDisplaySelection active = prefConfig != null ? prefConfig.hostDisplay : null;
+        if (active != null && !selection.needsRelaunchFrom(active)) {
+            prefConfig.hostDisplay = selection;
+            return false;
+        }
+        restartStreamForHostDisplay(selection);
+        return true;
+    }
+
+    private void restartStreamForHostDisplay(final HostDisplaySelection selection) {
         if (touchTestMode) {
             postNotification(getString(R.string.touch_test_unavailable), 2000);
             return;
         }
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                // 如果传入的显示器名称包含友好提示后缀 (如 "\\\\.\\DISPLAY1 (HP 27mq)")，我们提取真实的底层显示器名字
-                final String selectedDisplay = displayName == null ? "" : displayName;
-                final String targetDisplay;
-                if (selectedDisplay.contains(" (")) {
-                    targetDisplay = selectedDisplay.substring(0, selectedDisplay.indexOf(" (")).trim();
-                } else {
-                    targetDisplay = selectedDisplay.trim();
-                }
+        runOnUiThread(() -> {
+            Log.i("MoonReconnect", "[Game] switching host display: " + selection);
 
-                // 1. 赋值给内存覆盖变量，绝对不读写改动全局 SharedPreferences，实现物理隔离
-                tempOverrideDisplayName = targetDisplay;
-                
-                // 智能判定 useVdd 设定：优先使用传入的 overrideUseVdd 强控制。
-                // 如果没有提供 overrideUseVdd，才根据目标显示器的原始全名中是否包含 "zako" 或 "virtual" 判定
-                boolean isVirtualDisplay;
-                if (overrideUseVdd != null) {
-                    isVirtualDisplay = overrideUseVdd;
-                } else {
-                    String displayNameLower = selectedDisplay.toLowerCase(java.util.Locale.ROOT);
-                    isVirtualDisplay = displayNameLower.contains("zako") || displayNameLower.contains("virtual");
-                }
-                final boolean wasVirtualDisplay = prefConfig != null && prefConfig.streamEnhanceUseVdd;
-                tempOverrideUseVdd = isVirtualDisplay;
+            // The old connection's exit callbacks belong to the switch, not to a failure.
+            isSwitchingDisplay = true;
+            isSwitchingDisplayForcedRelaunch = true;
 
-                PreferenceManager.getDefaultSharedPreferences(Game.this).edit()
-                        .putString(PREF_LAST_STREAM_DISPLAY_NAME, targetDisplay)
-                        .putBoolean(PREF_LAST_STREAM_DISPLAY_USE_VDD, isVirtualDisplay)
-                        .apply();
-
-                // 强行把 force-resume 设为 false，确保重连拉起时执行 /launch 进行换屏，而非单纯 /resume
-                tempOverrideForceResume = false;
-
-                Log.i("MoonReconnect", "[Game] recreateConnectionWithDisplay: targetDisplay=" + targetDisplay
-                        + ", selectedDisplay=" + selectedDisplay + ", useVdd=" + isVirtualDisplay);
-
-                // 3. 标记正在切换显示器中，隔离旧连接销毁带来的 JNI 退出回调
-                isSwitchingDisplay = true;
-                isSwitchingDisplayForcedRelaunch = true;
-                tempDisableForceResume = true;
-
-                // 4. 展现平滑的重连遮罩
-                if (reconnectionOverlay != null) {
-                    reconnectionOverlay.setAlpha(1.0f);
-                    reconnectionOverlay.setVisibility(View.VISIBLE);
-                }
-                
-                // 5. 彻底回收旧连接
-                if (conn != null) {
-                    Log.i("MoonReconnect", "[Game] recreateConnectionWithDisplay: stopping old connection");
-                    stopConnection();
-                }
-                
-                // 6. 释放解码器
-                if (decoderRenderer != null) {
-                    decoderRenderer.cleanup();
-                }
-                
-                // 7. 延迟后拉起新连接，保证旧连接的网络 socket、JNI 和 VDD 硬件层正确释放
-                final long relaunchDelayMs = wasVirtualDisplay && !isVirtualDisplay ? 1200 : 300;
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
-                    @Override
-                    public void run() {
-                        // 准备启动新连接时，恢复 isSwitchingDisplay 为 false，允许捕获新连接可能出现的错误
-                        isSwitchingDisplay = false;
-                        if (streamView != null && streamView.getHolder() != null) {
-                            Log.i("MoonReconnect", "[Game] recreateConnectionWithDisplay: starting new connection with display (override): " + tempOverrideDisplayName);
-                            startConnection(streamView.getHolder());
-                        }
-                    }
-                }, relaunchDelayMs);
+            if (reconnectionOverlay != null) {
+                reconnectionOverlay.setAlpha(1.0f);
+                reconnectionOverlay.setVisibility(View.VISIBLE);
             }
+            if (conn != null) {
+                stopConnection();
+            }
+            if (decoderRenderer != null) {
+                decoderRenderer.cleanup();
+            }
+
+            // Let the old sockets and decoder go first. Waiting for the host to drop the previous
+            // display is NvConnection's job (it polls until the host app has exited).
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                isSwitchingDisplay = false;
+                if (streamView != null && streamView.getHolder() != null) {
+                    startConnection(streamView.getHolder());
+                }
+            }, 300);
         });
     }
 
@@ -5443,30 +5386,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         NvApp app = new NvApp(lastAppName != null ? lastAppName : "app", lastAppId, lastAppWasHdr);
 
         // 重新读取 prefConfig，防止配置变动
+        // Re-read: this also picks up a host display selection saved by a display switch.
         prefConfig = PreferenceConfiguration.readPreferences(this);
-        applyLastStreamDisplayOverride();
-
-        // 应用临时内存变量覆盖（物理隔离 preferences 与前台实时切屏冲突，终极解耦）
-        if (tempOverrideDisplayName != null) {
-            prefConfig.streamEnhanceDisplayName = tempOverrideDisplayName;
-            Log.i("MoonReconnect", "[Game] startConnection Override streamEnhanceDisplayName to: " + tempOverrideDisplayName);
-        }
-        if (tempOverrideUseVdd != null) {
-            prefConfig.streamEnhanceUseVdd = tempOverrideUseVdd;
-            if (!tempOverrideUseVdd) {
-                prefConfig.streamEnhanceVddMode = -1;
-            }
-            Log.i("MoonReconnect", "[Game] startConnection Override streamEnhanceUseVdd to: " + tempOverrideUseVdd);
-        }
-        if (tempOverrideForceResume != null) {
-            prefConfig.forceResumeCurrentSession = tempOverrideForceResume;
-            Log.i("MoonReconnect", "[Game] startConnection Override forceResumeCurrentSession to: " + tempOverrideForceResume);
-        }
-
-        if (tempDisableForceResume) {
-            prefConfig.forceResumeCurrentSession = false;
-            tempDisableForceResume = false;
-        }
 
         // [新增] 检查设备特定的码率覆盖（修复后台恢复问题）
         String uuid = getIntent().getStringExtra(EXTRA_PC_UUID);
@@ -5548,9 +5469,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             .setApp(app)
             .setBitrate(prefConfig.bitrate)
             .setEnableSops(prefConfig.enableSops)
-            .setUseVdd(prefConfig.streamEnhanceUseVdd)
-            .setCustomScreenMode(prefConfig.streamEnhanceScreenMode)
-            .setCustomVddScreenMode(prefConfig.streamEnhanceVddMode)
+            .setUseVdd(prefConfig.hostDisplay.getUseVdd())
+            .setCustomScreenMode(prefConfig.hostDisplay.getScreenMode())
             .enableLocalAudioPlayback(prefConfig.playHostAudio)
             .setMaxPacketSize(1392)
             .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO)
@@ -5563,11 +5483,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
             .build();
 
-        Log.i("MoonReconnect", "[Game] startConnection streamEnhance: displayName="
-                + prefConfig.streamEnhanceDisplayName
-                + ", useVdd=" + prefConfig.streamEnhanceUseVdd
-                + ", screenMode=" + prefConfig.streamEnhanceScreenMode
-                + ", vddMode=" + prefConfig.streamEnhanceVddMode
+        Log.i("MoonReconnect", "[Game] startConnection hostDisplay=" + prefConfig.hostDisplay
                 + ", forceResume=" + prefConfig.forceResumeCurrentSession
                 + ", forceRelaunch=" + isSwitchingDisplayForcedRelaunch);
 
@@ -5586,14 +5502,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             new ComputerDetails.AddressTuple(lastHost, lastPort),
             lastHttpsPort, lastUniqueId, config,
             PlatformBinding.getCryptoProvider(this), serverCert,
-            prefConfig.streamEnhanceDisplayName, prefConfig.forceResumeCurrentSession,
+            prefConfig.hostDisplay.getDisplayId(), prefConfig.forceResumeCurrentSession,
             isSwitchingDisplayForcedRelaunch);
-        // The persisted preferences now carry the selected display. Do not keep a
-        // one-shot in-memory override alive after this connection is created.
-        tempOverrideDisplayName = null;
-        tempOverrideUseVdd = null;
-        tempOverrideForceResume = null;
-        isSwitchingDisplayForcedRelaunch = false; // 单次消费后立即复位
+        isSwitchingDisplayForcedRelaunch = false; // one connection only
         screenshotCaptureRequested = false;
 
         // 重新初始化 controllerHandler、keyboardTranslator

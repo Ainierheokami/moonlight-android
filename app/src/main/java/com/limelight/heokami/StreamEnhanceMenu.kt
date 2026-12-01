@@ -4,41 +4,34 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.preference.PreferenceManager
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
 import android.widget.CheckBox
-import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
-import com.limelight.utils.AppToast
-import com.limelight.utils.OverlayAlertDialog
 import com.limelight.Game
-import com.limelight.binding.PlatformBinding
 import com.limelight.R
+import com.limelight.binding.PlatformBinding
+import com.limelight.heokami.hostdisplay.HostDisplaySelection
+import com.limelight.heokami.hostdisplay.HostDisplayStore
+import com.limelight.heokami.hostdisplay.HostDisplays
+import com.limelight.heokami.hostdisplay.ScreenMode
 import com.limelight.nvstream.NvConnection
 import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.nvstream.http.NvHTTP
+import com.limelight.utils.AppToast
+import com.limelight.utils.OverlayAlertDialog
 
 /**
- * 串流增强菜单
- * 管理默认与自定义串流屏幕及主副屏拓扑切换
+ * Stream enhancement: which host display to stream, the host's screen combination, and the
+ * client-side stream options. Opened from the game menu (applies right away, reconnecting when the
+ * host display changes) and from a PC's menu (applies to the next stream).
  */
 object StreamEnhanceMenu {
-    private const val USE_VDD = "checkbox_stream_enhance_use_vdd"
-    private const val SCREEN_MODE = "list_stream_enhance_screen_mode"
-    private const val VDD_MODE = "list_stream_enhance_vdd_mode"
-    private const val DISPLAY_NAME = "edittext_stream_enhance_display_name"
     private const val ROTATION_SYNC = "checkbox_stream_enhance_rotation_sync"
     private const val SUPPRESS_VIDEO = "checkbox_stream_enhance_suppress_video"
     private const val FORCE_RESUME = "checkbox_force_resume_current_session"
-    private const val CACHED_PHYSICAL_GUID = "cached_physical_display_guid"
-    private const val LAST_STREAM_DISPLAY_NAME = "last_stream_display_name"
-    private const val LAST_STREAM_DISPLAY_USE_VDD = "last_stream_display_use_vdd"
-    private const val LAST_STREAM_DISPLAY_LABEL = "last_stream_display_label"
 
     @JvmStatic
     fun show(game: Game, conn: NvConnection) {
@@ -46,8 +39,7 @@ object StreamEnhanceMenu {
             AppToast.makeText(game, R.string.game_menu_sunshine_required, AppToast.LENGTH_LONG).show()
             return
         }
-
-        showInternal(game, { conn.displays }, { game.syncCurrentStreamRotation() })
+        showInternal(game, game, { conn.displays })
     }
 
     @JvmStatic
@@ -56,8 +48,7 @@ object StreamEnhanceMenu {
             AppToast.makeText(activity, R.string.game_menu_sunshine_required, AppToast.LENGTH_LONG).show()
             return
         }
-
-        showInternal(activity, {
+        showInternal(activity, null) {
             val address = computer.activeAddress
                 ?: computer.localAddress
                 ?: computer.remoteAddress
@@ -74,303 +65,157 @@ object StreamEnhanceMenu {
                     PlatformBinding.getCryptoProvider(activity)
                 ).displays
             }
-        }, null)
+        }
     }
 
     private fun showInternal(
-        game: Activity,
+        activity: Activity,
+        game: Game?,
         fetchDisplays: () -> List<NvHTTP.DisplayInfo>,
-        onSyncRotation: (() -> Unit)?
     ) {
-        val prefs = PreferenceManager.getDefaultSharedPreferences(game)
-        val view = LayoutInflater.from(game).inflate(R.layout.dialog_stream_enhance, null)
-        val modeGroup = view.findViewById<RadioGroup>(R.id.stream_enhance_mode_group)
+        val prefs = PreferenceManager.getDefaultSharedPreferences(activity)
+        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_stream_enhance, null)
+        val displayStatus = view.findViewById<TextView>(R.id.stream_enhance_displays_status)
+        val displayGroup = view.findViewById<RadioGroup>(R.id.stream_enhance_displays)
+        val screenModeRow = view.findViewById<View>(R.id.stream_enhance_screen_mode_row)
+        val screenModeText = view.findViewById<TextView>(R.id.stream_enhance_screen_mode)
+        val screenModeHint = view.findViewById<TextView>(R.id.stream_enhance_screen_mode_hint)
         val rotationSync = view.findViewById<CheckBox>(R.id.stream_enhance_rotation_sync)
         val suppressVideo = view.findViewById<CheckBox>(R.id.stream_enhance_suppress_video)
         val forceResume = view.findViewById<CheckBox>(R.id.stream_enhance_force_resume)
-        val modeHint = view.findViewById<TextView>(R.id.stream_enhance_mode_hint)
-        val customStatus = view.findViewById<TextView>(R.id.stream_enhance_custom_status)
-        val container = view.findViewById<LinearLayout>(R.id.stream_enhance_displays_container)
 
         rotationSync.isChecked = prefs.getBoolean(ROTATION_SYNC, false)
         suppressVideo.isChecked = prefs.getBoolean(SUPPRESS_VIDEO, false)
         forceResume.isChecked = prefs.getBoolean(FORCE_RESUME, false)
 
-        // 内存临时变量保存当前配置
-        var tempDisplayName = prefs.getString(DISPLAY_NAME, "") ?: ""
-        var tempUseVdd = prefs.getBoolean(USE_VDD, false)
-        var tempScreenMode = prefs.getString(SCREEN_MODE, "-1") ?: "-1"
-        var tempVddMode = prefs.getString(VDD_MODE, "-1") ?: "-1"
+        val saved = HostDisplayStore.load(prefs)
+        var selection = saved
 
-        // 智能判定大分类模式
-        val isCustomModeInitial = tempDisplayName.isNotEmpty() || tempUseVdd
-        modeGroup.check(
-            if (isCustomModeInitial) R.id.stream_enhance_mode_custom else R.id.stream_enhance_mode_default
-        )
-
-        val displays = mutableListOf<NvHTTP.DisplayInfo>()
-        val cachedGuid = prefs.getString(CACHED_PHYSICAL_GUID, "") ?: ""
-
-        fun dp(value: Int): Int {
-            return TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                value.toFloat(),
-                game.resources.displayMetrics
-            ).toInt()
+        // Screen combination: one host device_prep value for whichever display is streamed.
+        val modeNames = activity.resources.getStringArray(R.array.host_screen_combination_names)
+        val modeHints = activity.resources.getStringArray(R.array.host_screen_combination_descriptions)
+        fun refreshScreenMode() {
+            val index = ScreenMode.MENU_ORDER.indexOf(selection.screenMode).coerceAtLeast(0)
+            screenModeText.text = activity.getString(R.string.stream_enhance_screen_mode_value, modeNames[index])
+            screenModeHint.text = modeHints[index]
+        }
+        refreshScreenMode()
+        screenModeRow.setOnClickListener {
+            val checked = ScreenMode.MENU_ORDER.indexOf(selection.screenMode).coerceAtLeast(0)
+            OverlayAlertDialog.Builder(activity)
+                .setTitle(R.string.title_host_screen_combination)
+                .setSingleChoiceItems(modeNames, checked) { dialog, which ->
+                    selection = selection.copy(screenMode = ScreenMode.MENU_ORDER[which])
+                    refreshScreenMode()
+                    dialog.dismiss()
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
 
-        fun refreshUiState() {
-            if (modeGroup.checkedRadioButtonId == R.id.stream_enhance_mode_default) {
-                customStatus.visibility = View.GONE
-                container.visibility = View.GONE
-                modeHint.setText(R.string.stream_enhance_mode_default_hint)
-                return
+        // Display list: host default first, then what the host lists (plus placeholders), then a
+        // saved id the host does not list right now so opening the dialog never drops it.
+        fun addDisplayOption(text: String, target: HostDisplaySelection, checked: Boolean) {
+            val button = RadioButton(activity).apply {
+                id = View.generateViewId()
+                this.text = text
+                setTextColor(0xFFE5E5EA.toInt())
+                textSize = 14f
             }
-
-            customStatus.visibility = View.VISIBLE
-            container.visibility = View.VISIBLE
-            modeHint.setText(R.string.stream_enhance_mode_custom_display_hint)
-
-            val primaryText: String
-            val streamText: String
-
-            if (tempDisplayName.isEmpty() && tempUseVdd) {
-                primaryText = game.getString(R.string.stream_enhance_virtual_activate_title)
-                streamText = game.getString(R.string.stream_enhance_virtual_activate_title)
-            } else {
-                val matched = displays.firstOrNull {
-                    (it.deviceId != null && it.deviceId.isNotEmpty() && it.deviceId == tempDisplayName) || 
-                    it.displayName == tempDisplayName
+            button.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    selection = selection.withTarget(target.displayId, target.useVdd, target.label)
                 }
-                val displayNameToShow = matched?.toString() ?: if (tempDisplayName.isNotEmpty()) tempDisplayName else game.getString(R.string.stream_enhance_unknown)
-                
-                if (tempUseVdd) {
-                    primaryText = if (tempVddMode == "0") displayNameToShow else game.getString(R.string.display_physical_primary)
-                } else {
-                    primaryText = if (tempScreenMode == "0") displayNameToShow else game.getString(R.string.display_physical_primary)
-                }
-                streamText = displayNameToShow
             }
-
-            customStatus.text = game.getString(R.string.stream_enhance_status_format, primaryText, streamText)
-
-            val childCount = container.childCount
-            for (i in 0 until childCount) {
-                val row = container.getChildAt(i) as? LinearLayout ?: continue
-                val displayInfo = row.tag as? NvHTTP.DisplayInfo ?: continue
-                val btnPrimary = row.findViewById<Button>(R.id.btn_enhance_set_primary) ?: continue
-                val btnStream = row.findViewById<Button>(R.id.btn_enhance_stream_only) ?: continue
-
-                val isThisVirtual = displayInfo.displayName.lowercase().contains("zako") || 
-                                   displayInfo.displayName.lowercase().contains("virtual") || 
-                                   displayInfo.friendlyName.lowercase().contains("zako") || 
-                                   displayInfo.friendlyName.lowercase().contains("virtual") ||
-                                   displayInfo.displayName == "virtual_fallback"
-
-                val isStreamSelected = if (displayInfo.displayName == "virtual_fallback") {
-                    tempDisplayName.isEmpty() && tempUseVdd
-                } else {
-                    (displayInfo.deviceId != null && displayInfo.deviceId.isNotEmpty() && displayInfo.deviceId == tempDisplayName) || 
-                    displayInfo.displayName == tempDisplayName
-                }
-
-                val isPrimarySelected = isStreamSelected && (
-                    if (isThisVirtual) tempVddMode == "0" else tempScreenMode == "0"
-                )
-
-                btnPrimary.setBackgroundResource(
-                    if (isPrimarySelected) R.drawable.menu_header_background else R.drawable.button_background_dark
-                )
-                btnStream.setBackgroundResource(
-                    if (isStreamSelected && !isPrimarySelected) R.drawable.menu_header_background else R.drawable.button_background_dark
-                )
-            }
+            displayGroup.addView(button)
+            if (checked) displayGroup.check(button.id)
         }
 
-        fun rebuildDisplayList() {
-            container.removeAllViews()
+        fun buildDisplayOptions(fetched: List<NvHTTP.DisplayInfo>, failed: Boolean) {
+            displayGroup.removeAllViews()
+            val displays = HostDisplays.withPlaceholders(
+                fetched,
+                HostDisplayStore.cachedPhysicalId(activity),
+                activity.getString(R.string.display_physical_primary_host),
+                activity.getString(R.string.display_virtual_forced),
+            )
+            val current = if (saved.isHostDefault) null else HostDisplays.find(displays, saved)
 
+            addDisplayOption(
+                activity.getString(R.string.stream_enhance_host_default),
+                HostDisplaySelection.HOST_DEFAULT,
+                saved.isHostDefault,
+            )
             for (info in displays) {
-                val isThisVirtual = info.displayName.lowercase().contains("zako") || 
-                                   info.displayName.lowercase().contains("virtual") || 
-                                   info.friendlyName.lowercase().contains("zako") || 
-                                   info.friendlyName.lowercase().contains("virtual") ||
-                                   info.displayName == "virtual_fallback"
-
-                val row = LinearLayout(game).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        topMargin = dp(6)
-                        bottomMargin = dp(6)
-                    }
-                    gravity = Gravity.CENTER_VERTICAL
-                    tag = info
-                }
-
-                val tvName = TextView(game).apply {
-                    text = if (info.displayName == "virtual_fallback") {
-                        game.getString(R.string.stream_enhance_virtual_activate_title)
-                    } else {
-                        info.toString()
-                    }
-                    setTextColor(0xFFFFFFFF.toInt())
-                    textSize = 13f
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f)
-                }
-                row.addView(tvName)
-
-                val btnPrimary = Button(game).apply {
-                    id = R.id.btn_enhance_set_primary
-                    text = game.getString(R.string.stream_enhance_set_primary)
-                    setTextColor(0xFFFFFFFF.toInt())
-                    textSize = 11f
-                    setPadding(dp(6), 0, dp(6), 0)
-                    layoutParams = LinearLayout.LayoutParams(dp(76), dp(36)).apply {
-                        rightMargin = dp(6)
-                    }
-                    setOnClickListener {
-                        if (info.displayName == "virtual_fallback") {
-                            tempDisplayName = ""
-                            tempUseVdd = true
-                            tempVddMode = "0"
-                            tempScreenMode = "-1"
-                        } else {
-                            tempDisplayName = if (info.deviceId != null && info.deviceId.isNotEmpty()) info.deviceId else info.displayName
-                            tempUseVdd = isThisVirtual
-                            if (isThisVirtual) {
-                                tempVddMode = "0"
-                                tempScreenMode = "-1"
-                            } else {
-                                tempScreenMode = "0"
-                                tempVddMode = "-1"
-                            }
-                        }
-                        refreshUiState()
-                    }
-                }
-                row.addView(btnPrimary)
-
-                val btnStream = Button(game).apply {
-                    id = R.id.btn_enhance_stream_only
-                    text = game.getString(R.string.stream_enhance_stream_only)
-                    setTextColor(0xFFFFFFFF.toInt())
-                    textSize = 11f
-                    setPadding(dp(6), 0, dp(6), 0)
-                    layoutParams = LinearLayout.LayoutParams(dp(76), dp(36))
-                    setOnClickListener {
-                        if (info.displayName == "virtual_fallback") {
-                            tempDisplayName = ""
-                            tempUseVdd = true
-                            tempVddMode = "1"
-                            tempScreenMode = "-1"
-                        } else {
-                            tempDisplayName = if (info.deviceId != null && info.deviceId.isNotEmpty()) info.deviceId else info.displayName
-                            tempUseVdd = isThisVirtual
-                            if (isThisVirtual) {
-                                tempVddMode = "1"
-                                tempScreenMode = "-1"
-                            } else {
-                                tempScreenMode = "1"
-                                tempVddMode = "-1"
-                            }
-                        }
-                        refreshUiState()
-                    }
-                }
-                row.addView(btnStream)
-
-                container.addView(row)
+                val label = HostDisplays.displayLabel(activity, info)
+                val id = HostDisplays.selectionValue(info)
+                val text = if (id.isEmpty() || id == label) label else "$label\n$id"
+                addDisplayOption(
+                    text,
+                    HostDisplaySelection(displayId = id, useVdd = HostDisplays.isVirtual(info), label = label),
+                    info === current,
+                )
+            }
+            if (!saved.isHostDefault && current == null) {
+                val label = saved.label.ifBlank { saved.displayId }
+                    .ifBlank { activity.getString(R.string.display_virtual_forced) }
+                addDisplayOption(
+                    activity.getString(R.string.stream_enhance_saved_display, label),
+                    saved,
+                    true,
+                )
             }
 
-            refreshUiState()
+            displayStatus.visibility = if (failed) View.VISIBLE else View.GONE
+            if (failed) displayStatus.setText(R.string.stream_enhance_displays_unavailable)
         }
-
-        modeGroup.setOnCheckedChangeListener { _, _ -> refreshUiState() }
 
         Thread {
+            var failed = false
             val fetched = try {
                 fetchDisplays()
             } catch (_: Exception) {
-                emptyList<NvHTTP.DisplayInfo>()
+                failed = true
+                emptyList()
             }
-
+            HostDisplays.firstPhysical(fetched)?.let { HostDisplayStore.cachePhysicalId(activity, it.deviceId) }
             Handler(Looper.getMainLooper()).post {
-                displays.clear()
-                displays.addAll(fetched)
-
-                val detectedPhysical = fetched.firstOrNull {
-                    val lowerName = it.displayName.lowercase()
-                    val lowerFriendly = it.friendlyName.lowercase()
-                    !lowerName.contains("zako") && !lowerName.contains("virtual") &&
-                    !lowerFriendly.contains("zako") && !lowerFriendly.contains("virtual")
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    buildDisplayOptions(fetched, failed || fetched.isEmpty())
                 }
-                detectedPhysical?.let {
-                    if (it.deviceId != null && it.deviceId.isNotEmpty()) {
-                        prefs.edit().putString(CACHED_PHYSICAL_GUID, it.deviceId).apply()
-                    }
-                }
-
-                val hasVirtual = fetched.any {
-                    val lowerName = it.displayName.lowercase()
-                    val lowerFriendly = it.friendlyName.lowercase()
-                    lowerName.contains("zako") || lowerName.contains("virtual") ||
-                    lowerFriendly.contains("zako") || lowerFriendly.contains("virtual")
-                }
-                if (!hasVirtual) {
-                    displays.add(NvHTTP.DisplayInfo("virtual_fallback", game.getString(R.string.display_virtual_forced), ""))
-                }
-
-                val hasPhysical = fetched.any {
-                    val lowerName = it.displayName.lowercase()
-                    val lowerFriendly = it.friendlyName.lowercase()
-                    !lowerName.contains("zako") && !lowerName.contains("virtual") &&
-                    !lowerFriendly.contains("zako") && !lowerFriendly.contains("virtual")
-                }
-                if (!hasPhysical && cachedGuid.isNotEmpty()) {
-                    displays.add(0, NvHTTP.DisplayInfo("\\\\.\\DISPLAY1", game.getString(R.string.display_physical_primary_host), cachedGuid))
-                }
-
-                rebuildDisplayList()
             }
         }.start()
 
-        OverlayAlertDialog.Builder(game)
+        val builder = OverlayAlertDialog.Builder(activity)
             .setTitle(R.string.game_menu_stream_enhance)
             .setView(view)
-            .setNeutralButton(R.string.game_menu_sync_rotation_now) { _, _ ->
-                prefs.edit().putBoolean(ROTATION_SYNC, true).apply()
-                onSyncRotation?.invoke()
-            }
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                val editor = prefs.edit()
+                prefs.edit()
                     .putBoolean(ROTATION_SYNC, rotationSync.isChecked)
                     .putBoolean(SUPPRESS_VIDEO, suppressVideo.isChecked)
                     .putBoolean(FORCE_RESUME, forceResume.isChecked)
+                    .apply()
 
-                if (modeGroup.checkedRadioButtonId == R.id.stream_enhance_mode_default) {
-                    editor
-                        .putBoolean(USE_VDD, false)
-                        .putString(DISPLAY_NAME, "")
-                        .putString(SCREEN_MODE, "-1")
-                        .putString(VDD_MODE, "-1")
-                        .remove(LAST_STREAM_DISPLAY_NAME)
-                        .remove(LAST_STREAM_DISPLAY_USE_VDD)
-                        .remove(LAST_STREAM_DISPLAY_LABEL)
+                // In a stream a changed host display reconnects now; elsewhere it waits for the next stream.
+                val reconnecting = if (game != null) {
+                    game.applyHostDisplaySelection(selection)
                 } else {
-                    editor
-                        .putBoolean(USE_VDD, tempUseVdd)
-                        .putString(DISPLAY_NAME, tempDisplayName)
-                        .putString(SCREEN_MODE, tempScreenMode)
-                        .putString(VDD_MODE, tempVddMode)
+                    HostDisplayStore.save(prefs, selection)
+                    false
                 }
-
-                editor.apply()
-                AppToast.makeText(game, R.string.game_menu_stream_enhance_saved, AppToast.LENGTH_SHORT).show()
+                AppToast.makeText(
+                    activity,
+                    if (reconnecting) R.string.stream_enhance_switching else R.string.game_menu_stream_enhance_saved,
+                    AppToast.LENGTH_SHORT
+                ).show()
             }
-            .show()
+        if (game != null) {
+            builder.setNeutralButton(R.string.game_menu_sync_rotation_now) { _, _ ->
+                prefs.edit().putBoolean(ROTATION_SYNC, true).apply()
+                game.syncCurrentStreamRotation()
+            }
+        }
+        builder.show()
     }
 }

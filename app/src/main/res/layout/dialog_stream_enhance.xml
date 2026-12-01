@@ -13,129 +13,58 @@
         android:paddingRight="24dp"
         android:paddingBottom="6dp">
 
-        <RadioGroup
-            android:id="@+id/stream_enhance_mode_group"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <RadioButton
-                android:id="@+id/stream_enhance_mode_default"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="#E5E5EA"
-                android:text="@string/stream_enhance_mode_default" />
-
-            <RadioButton
-                android:id="@+id/stream_enhance_mode_secondary_channel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:visibility="gone"
-                android:textColor="#E5E5EA"
-                android:text="@string/stream_enhance_mode_secondary_channel" />
-
-            <RadioButton
-                android:id="@+id/stream_enhance_mode_custom"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="#E5E5EA"
-                android:text="@string/stream_enhance_mode_custom_display" />
-        </RadioGroup>
-
         <TextView
-            android:id="@+id/stream_enhance_mode_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/stream_enhance_mode_default_hint"
-            android:textColor="#98989D"
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/stream_enhance_custom_status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="#FFB0B0B0"
-            android:textSize="13sp"
-            android:textStyle="italic"
-            android:visibility="gone" />
-
-        <LinearLayout
-            android:id="@+id/stream_enhance_displays_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="vertical"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/stream_enhance_host_section"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:visibility="gone"
             android:text="@string/stream_enhance_section_host"
             android:textColor="#FFFFFF"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/stream_enhance_screen_mode_label"
+            android:id="@+id/stream_enhance_displays_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/display_loading_list"
+            android:textColor="#98989D"
+            android:textSize="13sp" />
+
+        <!-- One RadioButton per host display, added by StreamEnhanceMenu. -->
+        <RadioGroup
+            android:id="@+id/stream_enhance_displays"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+        <LinearLayout
+            android:id="@+id/stream_enhance_screen_mode_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:visibility="gone"
-            android:textColor="#E5E5EA"
-            android:text="@string/title_stream_enhance_screen_mode" />
+            android:background="@drawable/settings_list_selector"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
 
-        <Spinner
-            android:id="@+id/stream_enhance_screen_mode"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/stream_enhance_screen_mode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="#E5E5EA"
+                android:textSize="15sp" />
 
-        <TextView
-            android:id="@+id/stream_enhance_vdd_mode_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:visibility="gone"
-            android:textColor="#E5E5EA"
-            android:text="@string/title_stream_enhance_vdd_mode" />
-
-        <Spinner
-            android:id="@+id/stream_enhance_vdd_mode"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/stream_enhance_screen_mode_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#98989D"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/stream_enhance_display_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:visibility="gone"
-            android:textColor="#E5E5EA"
-            android:text="@string/title_stream_enhance_display_name" />
-
-        <Spinner
-            android:id="@+id/stream_enhance_display_spinner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:visibility="gone" />
-
-        <EditText
-            android:id="@+id/stream_enhance_display_name"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:visibility="gone"
-            android:background="@drawable/add_pc_input_background"
-            android:hint="@string/title_stream_enhance_display_name"
-            android:padding="10dp"
-            android:singleLine="true" />
-
-        <TextView
-            android:id="@+id/stream_enhance_client_section"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
@@ -159,7 +88,6 @@
             android:text="@string/title_stream_enhance_suppress_video" />
 
         <TextView
-            android:id="@+id/stream_enhance_suppress_video_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/summary_stream_enhance_suppress_video"

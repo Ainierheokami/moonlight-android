@@ -44,6 +44,9 @@ import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import com.limelight.Game;
+import com.limelight.heokami.hostdisplay.HostDisplaySelection;
+import com.limelight.heokami.hostdisplay.HostDisplayStore;
+import com.limelight.heokami.hostdisplay.HostDisplays;
 import com.limelight.heokami.layout.LayoutProfileDialogs;
 import com.limelight.heokami.layout.LayoutProfileManager;
 import com.limelight.heokami.layout.LayoutProfileRepository;
@@ -68,7 +71,6 @@ import java.util.List;
  */
 public class GameMenuFragment extends Fragment {
 
-    private static final String PREF_LAST_STREAM_DISPLAY_LABEL = "last_stream_display_label";
     private static final String PREF_GAME_MENU_SECTION_ORDER = "game_menu_section_order";
 
     private GameMenuHost host;
@@ -1696,53 +1698,18 @@ public class GameMenuFragment extends Fragment {
                         showFallbackSwitchDisplayDialog();
                         return;
                     }
-                    final List<NvHTTP.DisplayInfo> displays = new ArrayList<>(rawDisplays);
-                    boolean hasPhysical = false;
-                    boolean hasVirtual = false;
-                    for (NvHTTP.DisplayInfo info : displays) {
-                        if (!isVirtualDisplayInfo(info)) {
-                            hasPhysical = true;
-                        } else {
-                            hasVirtual = true;
-                        }
-                    }
-                    
-                    String cachedGuid = android.preference.PreferenceManager.getDefaultSharedPreferences(game)
-                            .getString("cached_physical_display_guid", "");
-                            
-                    if (!hasPhysical) {
-                        displays.add(0, new NvHTTP.DisplayInfo("\\\\.\\DISPLAY1", game.getString(R.string.display_physical_primary_host), cachedGuid));
-                    }
-                    if (!hasVirtual) {
-                        displays.add(new NvHTTP.DisplayInfo("virtual_fallback", game.getString(R.string.display_virtual_forced), ""));
-                    }
-                    
-                    // 获取当前正在串流的显示器配置
-                    String currentConfigDisplay = android.preference.PreferenceManager.getDefaultSharedPreferences(game)
-                            .getString("last_stream_display_name", "");
-                    boolean currentConfigUseVdd = android.preference.PreferenceManager.getDefaultSharedPreferences(game)
-                            .getBoolean("last_stream_display_use_vdd", false);
-                    String currentConfigLabel = android.preference.PreferenceManager.getDefaultSharedPreferences(game)
-                            .getString(PREF_LAST_STREAM_DISPLAY_LABEL, "");
-                    
-                    NvHTTP.DisplayInfo currentInfo = null;
-                    if (currentConfigDisplay != null && !currentConfigDisplay.trim().isEmpty()) {
-                        for (NvHTTP.DisplayInfo info : displays) {
-                            if (matchesDisplaySelection(info, currentConfigDisplay)) {
-                                currentInfo = info;
-                                break;
-                            }
-                        }
-                    }
-                    if (currentInfo == null && currentConfigUseVdd) {
-                        for (NvHTTP.DisplayInfo info : displays) {
-                            if (isVirtualDisplayInfo(info)) {
-                                currentInfo = info;
-                                break;
-                            }
-                        }
-                    }
-                    if (currentInfo == null && !currentConfigUseVdd && isBlank(currentConfigDisplay)) {
+                    String cachedGuid = HostDisplayStore.cachedPhysicalId(game);
+                    final List<NvHTTP.DisplayInfo> displays = HostDisplays.withPlaceholders(rawDisplays, cachedGuid,
+                            game.getString(R.string.display_physical_primary_host),
+                            game.getString(R.string.display_virtual_forced));
+
+                    HostDisplaySelection current = HostDisplayStore.load(game);
+                    String currentConfigDisplay = current.getDisplayId();
+                    boolean currentConfigUseVdd = current.getUseVdd();
+                    String currentConfigLabel = current.getLabel();
+
+                    NvHTTP.DisplayInfo currentInfo = HostDisplays.find(displays, current);
+                    if (currentInfo == null && current.isHostDefault()) {
                         // Streaming the host's default display: the one the host answers for no selector.
                         for (NvHTTP.DisplayInfo info : displays) {
                             if (isHostDefaultDisplay(info)) {
@@ -1801,10 +1768,10 @@ public class GameMenuFragment extends Fragment {
                     for (NvHTTP.DisplayInfo selected : displays) {
                         // 过滤掉当前正在串流的显示器
                         boolean isCurrent = false;
-                        if (currentConfigUseVdd && (currentConfigDisplay == null || currentConfigDisplay.trim().isEmpty())) {
-                            isCurrent = isVirtualDisplayInfo(selected);
+                        if (currentConfigUseVdd && isBlank(currentConfigDisplay)) {
+                            isCurrent = HostDisplays.isVirtual(selected);
                         } else {
-                            isCurrent = matchesDisplaySelection(selected, currentDeviceIdText);
+                            isCurrent = HostDisplays.matches(selected, currentDeviceIdText);
                         }
                         
                         // The current display stays in the list so its DPI can still be adjusted.
@@ -1836,17 +1803,10 @@ public class GameMenuFragment extends Fragment {
                                 return;
                             }
 
-                            String targetValue = (selected.deviceId != null && !selected.deviceId.trim().isEmpty())
-                                    ? selected.deviceId : selected.displayName;
-                            boolean isVirtual = isVirtualDisplayInfo(selected);
-                            if ("virtual_fallback".equals(selected.displayName)) {
-                                targetValue = "";
-                            }
-
                             String toastText = getDisplayNickname(selected);
-                            rememberDisplayLabel(toastText);
                             AppToast.makeText(game, game.getString(R.string.display_switching_to, toastText), AppToast.LENGTH_SHORT).show();
-                            host.recreateConnectionWithDisplay(targetValue, isVirtual);
+                            host.switchHostDisplay(HostDisplays.selectionValue(selected),
+                                    HostDisplays.isVirtual(selected), toastText);
                             dialog.dismiss();
                         });
 
@@ -2183,7 +2143,7 @@ public class GameMenuFragment extends Fragment {
 
     /** True for displays that exist on the host (not the synthetic "force virtual" entry). */
     private boolean canOfferDisplayScale(NvHTTP.DisplayInfo info) {
-        return info != null && !"virtual_fallback".equals(info.displayName);
+        return info != null && !HostDisplays.isVirtualFallback(info);
     }
 
     private boolean containsDisplay(List<NvHTTP.DisplayInfo> list, NvHTTP.DisplayInfo info) {
@@ -2206,13 +2166,11 @@ public class GameMenuFragment extends Fragment {
         if (info.currentCapture) {
             return true;
         }
-        android.content.SharedPreferences prefs = android.preference.PreferenceManager.getDefaultSharedPreferences(game);
-        String currentDisplay = prefs.getString("last_stream_display_name", "");
-        boolean useVdd = prefs.getBoolean("last_stream_display_use_vdd", false);
-        if (!isBlank(currentDisplay)) {
-            return matchesDisplaySelection(info, currentDisplay);
+        HostDisplaySelection current = HostDisplayStore.load(game);
+        if (!isBlank(current.getDisplayId())) {
+            return HostDisplays.matches(info, current.getDisplayId());
         }
-        return useVdd ? isVirtualDisplayInfo(info) : isHostDefaultDisplay(info);
+        return current.getUseVdd() ? HostDisplays.isVirtual(info) : isHostDefaultDisplay(info);
     }
 
     /** What the host answered for "no display selected" (its primary), from {@link #withHostDefaultDisplay}. */
@@ -2276,16 +2234,13 @@ public class GameMenuFragment extends Fragment {
         final String[] items = new String[]{game.getString(R.string.display_physical_primary_with_id), game.getString(R.string.display_virtual_forced), game.getString(R.string.display_enter_manually)};
         builder.setItems(items, (dialog, which) -> {
             if (which == 0) {
-                String cachedGuid = android.preference.PreferenceManager.getDefaultSharedPreferences(game)
-                        .getString("cached_physical_display_guid", "");
-                String targetDisplay = (cachedGuid != null && !cachedGuid.trim().isEmpty()) ? cachedGuid : "\\\\.\\DISPLAY1";
-                rememberDisplayLabel(game.getString(R.string.display_physical_primary));
+                String cachedGuid = HostDisplayStore.cachedPhysicalId(game);
+                String targetDisplay = !isBlank(cachedGuid) ? cachedGuid : HostDisplays.PHYSICAL_PLACEHOLDER;
                 AppToast.makeText(game, game.getString(R.string.display_switching_to, targetDisplay), AppToast.LENGTH_SHORT).show();
-                host.recreateConnectionWithDisplay(targetDisplay, false);
+                host.switchHostDisplay(targetDisplay, false, game.getString(R.string.display_physical_primary));
             } else if (which == 1) {
-                rememberDisplayLabel(game.getString(R.string.display_virtual_forced));
                 AppToast.makeText(game, game.getString(R.string.display_activating_virtual), AppToast.LENGTH_SHORT).show();
-                host.recreateConnectionWithDisplay("", true);
+                host.switchHostDisplay("", true, game.getString(R.string.display_virtual_forced));
             } else {
                 OverlayAlertDialog.Builder inputBuilder = new OverlayAlertDialog.Builder(game);
                 inputBuilder.setTitle(game.getString(R.string.display_enter_name_title));
@@ -2295,11 +2250,8 @@ public class GameMenuFragment extends Fragment {
                 inputBuilder.setPositiveButton(android.R.string.ok, (dialog1, which1) -> {
                     String customDisplay = input.getText().toString().trim();
                     if (!customDisplay.isEmpty()) {
-                        boolean isVirtual = customDisplay.toLowerCase(java.util.Locale.ROOT).contains("zako")
-                                || customDisplay.toLowerCase(java.util.Locale.ROOT).contains("virtual");
-                        rememberDisplayLabel(customDisplay);
                         AppToast.makeText(game, game.getString(R.string.display_switching_to, customDisplay), AppToast.LENGTH_SHORT).show();
-                        host.recreateConnectionWithDisplay(customDisplay, isVirtual);
+                        host.switchHostDisplay(customDisplay, HostDisplays.hasVirtualHint(customDisplay), customDisplay);
                     }
                 });
                 inputBuilder.setNegativeButton(android.R.string.cancel, null);
@@ -2314,37 +2266,8 @@ public class GameMenuFragment extends Fragment {
         return game != null && !game.isFinishing() && !game.isDestroyed();
     }
 
-    private void rememberDisplayLabel(String label) {
-        if (game == null || isBlank(label)) {
-            return;
-        }
-
-        android.preference.PreferenceManager.getDefaultSharedPreferences(game)
-                .edit()
-                .putString(PREF_LAST_STREAM_DISPLAY_LABEL, label.trim())
-                .apply();
-    }
-
     private String getDisplayNickname(NvHTTP.DisplayInfo info) {
-        if (info == null) {
-            return game.getString(R.string.display_unknown);
-        }
-
-        if ("virtual_fallback".equals(info.displayName)) {
-            return game.getString(R.string.display_virtual_forced);
-        }
-
-        String friendlyName = normalizeDisplayName(info.friendlyName);
-        String displayName = normalizeDisplayName(info.displayName);
-        if (!friendlyName.isEmpty()) {
-            return friendlyName;
-        }
-
-        if (isVirtualDisplayInfo(info)) {
-            return game.getString(R.string.display_virtual);
-        }
-
-        return displayName.isEmpty() ? game.getString(R.string.display_physical) : displayName;
+        return HostDisplays.displayLabel(game, info);
     }
 
     private String getDisplayIdentifier(NvHTTP.DisplayInfo info) {
@@ -2352,57 +2275,15 @@ public class GameMenuFragment extends Fragment {
             return "";
         }
 
-        String deviceId = normalizeDisplayName(info.deviceId);
+        String deviceId = HostDisplays.normalize(info.deviceId);
         if (!deviceId.isEmpty()) {
             return deviceId;
         }
-        return normalizeDisplayName(info.displayName);
+        return HostDisplays.normalize(info.displayName);
     }
 
     private String getDisplayOptionLabel(NvHTTP.DisplayInfo info) {
         return getDisplayNickname(info);
-    }
-
-    private boolean isVirtualDisplayInfo(NvHTTP.DisplayInfo info) {
-        if (info == null) {
-            return false;
-        }
-
-        String lowerName = safeLower(info.displayName);
-        String lowerFriendly = safeLower(info.friendlyName);
-        String lowerDeviceId = safeLower(info.deviceId);
-        return lowerName.contains("zako") || lowerName.contains("virtual")
-                || lowerFriendly.contains("zako") || lowerFriendly.contains("virtual")
-                || lowerDeviceId.contains("zako") || lowerDeviceId.contains("virtual")
-                || "virtual_fallback".equals(info.displayName);
-    }
-
-    private boolean matchesDisplaySelection(NvHTTP.DisplayInfo info, String selection) {
-        if (info == null || selection == null) {
-            return false;
-        }
-
-        String normalizedSelection = normalizeDisplayName(selection);
-        return normalizedSelection.equals(normalizeDisplayName(info.displayName))
-                || normalizedSelection.equals(normalizeDisplayName(info.deviceId))
-                || normalizedSelection.equals(normalizeDisplayName(info.toString()));
-    }
-
-    private String normalizeDisplayName(String value) {
-        if (value == null) {
-            return "";
-        }
-
-        String normalized = value.trim();
-        int friendlySuffixIndex = normalized.indexOf(" (");
-        if (friendlySuffixIndex >= 0) {
-            normalized = normalized.substring(0, friendlySuffixIndex).trim();
-        }
-        return normalized;
-    }
-
-    private String safeLower(String value) {
-        return value == null ? "" : value.toLowerCase(java.util.Locale.ROOT);
     }
 
     private boolean isBlank(String value) {

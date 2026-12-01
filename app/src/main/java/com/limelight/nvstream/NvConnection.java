@@ -37,6 +37,8 @@ import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.http.ComputerDetails;
 import com.limelight.nvstream.http.HostHttpResponseException;
 import com.limelight.nvstream.http.LimelightCryptoProvider;
+import com.limelight.heokami.hostdisplay.HostDisplayStore;
+import com.limelight.heokami.hostdisplay.HostDisplays;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.nvstream.http.NvHTTP;
 import com.limelight.nvstream.http.PairingManager;
@@ -45,11 +47,8 @@ import com.limelight.nvstream.jni.MoonBridge;
 
 public class NvConnection {
     // Context parameters
-    private static final String PREF_LAST_STREAM_DISPLAY_NAME = "last_stream_display_name";
-    private static final String PREF_LAST_STREAM_DISPLAY_USE_VDD = "last_stream_display_use_vdd";
-    private static final String PREF_LAST_STREAM_DISPLAY_LABEL = "last_stream_display_label";
-    private static final String PREF_STREAM_ENHANCE_DISPLAY_NAME = "edittext_stream_enhance_display_name";
-    private static final String PREF_CACHED_PHYSICAL_DISPLAY_GUID = "cached_physical_display_guid";
+    /** How long a relaunch waits for the host to finish quitting the previous app. */
+    private static final long HOST_QUIT_TIMEOUT_MS = 10_000;
     private LimelightCryptoProvider cryptoProvider;
     private String uniqueId;
     private ConnectionContext context;
@@ -289,30 +288,13 @@ public class NvConnection {
                 List<NvHTTP.DisplayInfo> list = h.getDisplays();
                 if (list != null) {
                     validateDisplaySelection(list);
-
-                    NvHTTP.DisplayInfo physicalInfo = null;
-                    for (NvHTTP.DisplayInfo info : list) {
-                        if (info == null) {
-                            continue;
-                        }
-                        String lowerName = info.displayName == null ? "" : info.displayName.toLowerCase(java.util.Locale.ROOT);
-                        String lowerFriendly = info.friendlyName == null ? "" : info.friendlyName.toLowerCase(java.util.Locale.ROOT);
-                        if (!lowerName.contains("zako") && !lowerName.contains("virtual") &&
-                            !lowerFriendly.contains("zako") && !lowerFriendly.contains("virtual")) {
-                            physicalInfo = info;
-                            break;
-                        }
-                    }
-                    if (physicalInfo != null && physicalInfo.deviceId != null && !physicalInfo.deviceId.trim().isEmpty()) {
-                        android.preference.PreferenceManager.getDefaultSharedPreferences(appContext)
-                                .edit()
-                                .putString(PREF_CACHED_PHYSICAL_DISPLAY_GUID, physicalInfo.deviceId.trim())
-                                .apply();
-                        LimeLog.info("Automatically cached physical display GUID: " + physicalInfo.deviceId.trim());
+                    NvHTTP.DisplayInfo physical = HostDisplays.firstPhysical(list);
+                    if (physical != null) {
+                        HostDisplayStore.cachePhysicalId(appContext, physical.deviceId);
                     }
                 }
             } catch (Exception e) {
-                LimeLog.warning("Failed to automatically cache physical display GUID: " + e.getMessage());
+                LimeLog.warning("Failed to check the host display list: " + e.getMessage());
             }
         }
 
@@ -401,7 +383,8 @@ public class NvConnection {
         }
         
         int currentGame = h.getCurrentGame(serverInfo);
-        if (context.forceResumeCurrentSession && currentGame != 0) {
+        // A display switch must /launch: /resume keeps the host's current display layout.
+        if (context.forceResumeCurrentSession && !context.forceRelaunch && currentGame != 0) {
             if (!h.launchApp(context, "resume", currentGame, context.negotiatedHdr)) {
                 context.connListener.displayMessage("Failed to resume existing session");
                 return false;
@@ -449,31 +432,52 @@ public class NvConnection {
 
     protected boolean quitAndLaunch(NvHTTP h, ConnectionContext context) throws IOException,
             XmlPullParserException {
+        boolean stillRunning = false;
         try {
             if (!h.quitApp()) {
                 context.connListener.displayMessage("Failed to quit previous session! You must quit it manually");
                 return false;
             } 
         } catch (HostHttpResponseException e) {
-            if (e.getErrorCode() == 599) {
-                context.connListener.displayMessage("This session wasn't started by this device," +
-                        " so it cannot be quit. End streaming on the original " +
-                        "device or the PC itself. (Error code: "+e.getErrorCode()+")");
-                return false;
-            }
-            else {
+            if (e.getErrorCode() != 599) {
                 throw e;
             }
+            // quitApp reports 599 when the app is still running right after /cancel. Foundation
+            // Sunshine tears down a VDD and restores the display layout asynchronously, so give it
+            // time before deciding the session belongs to another device.
+            stillRunning = true;
         }
 
-        try {
-            // 给 Windows 硬件层及 Sunshine 预留 1.2 秒的安全窗口，用于完全卸载与释放 VDD 虚拟显示器，防范重连切物理屏时的硬件级竞态冲突
-            Thread.sleep(1200);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+        if (stillRunning && !waitForHostIdle(h, HOST_QUIT_TIMEOUT_MS)) {
+            context.connListener.displayMessage("This session wasn't started by this device," +
+                    " so it cannot be quit. End streaming on the original " +
+                    "device or the PC itself. (Error code: 599)");
+            return false;
         }
 
         return launchNotRunningApp(h, context);
+    }
+
+    /** Polls serverinfo until the host reports no running app, for at most {@code timeoutMs}. */
+    private boolean waitForHostIdle(NvHTTP h, long timeoutMs) throws XmlPullParserException {
+        long deadline = System.nanoTime() + timeoutMs * 1_000_000L;
+        while (System.nanoTime() < deadline) {
+            try {
+                if (h.getCurrentGame(h.getServerInfo(true)) == 0) {
+                    return true;
+                }
+            } catch (IOException e) {
+                LimeLog.warning("Waiting for host app to exit: " + e.getMessage());
+            }
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        LimeLog.warning("Host app did not exit within " + timeoutMs + " ms");
+        return false;
     }
     
     private boolean launchNotRunningApp(NvHTTP h, ConnectionContext context)
@@ -503,54 +507,11 @@ public class NvConnection {
         LimeLog.warning("Saved display selection is no longer available on the host: "
                 + selectedDisplay + ". Falling back to the host default display.");
         context.displayName = "";
-        clearPersistedDisplaySelection();
+        HostDisplayStore.forgetDisplay(appContext);
     }
 
     static boolean isDisplaySelectionAvailable(List<NvHTTP.DisplayInfo> displays, String selection) {
-        if (selection == null || selection.trim().isEmpty()) {
-            return true;
-        }
-        if (displays == null || displays.isEmpty()) {
-            return false;
-        }
-
-        String normalizedSelection = normalizeDisplaySelection(selection);
-        for (NvHTTP.DisplayInfo display : displays) {
-            if (display == null) {
-                continue;
-            }
-
-            if (normalizedSelection.equalsIgnoreCase(normalizeDisplaySelection(display.displayName))
-                    || normalizedSelection.equalsIgnoreCase(normalizeDisplaySelection(display.deviceId))
-                    || normalizedSelection.equalsIgnoreCase(normalizeDisplaySelection(display.toString()))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String normalizeDisplaySelection(String value) {
-        if (value == null) {
-            return "";
-        }
-
-        String normalized = value.trim();
-        int friendlySuffixIndex = normalized.indexOf(" (");
-        if (friendlySuffixIndex >= 0) {
-            normalized = normalized.substring(0, friendlySuffixIndex).trim();
-        }
-        return normalized;
-    }
-
-    private void clearPersistedDisplaySelection() {
-        android.preference.PreferenceManager.getDefaultSharedPreferences(appContext)
-                .edit()
-                .remove(PREF_LAST_STREAM_DISPLAY_NAME)
-                .remove(PREF_LAST_STREAM_DISPLAY_USE_VDD)
-                .remove(PREF_LAST_STREAM_DISPLAY_LABEL)
-                .remove(PREF_STREAM_ENHANCE_DISPLAY_NAME)
-                .remove(PREF_CACHED_PHYSICAL_DISPLAY_GUID)
-                .apply();
+        return HostDisplays.isAvailable(displays, selection);
     }
 
     public void start(final AudioRenderer audioRenderer, final VideoDecoderRenderer videoDecoderRenderer, final NvConnectionListener connectionListener)

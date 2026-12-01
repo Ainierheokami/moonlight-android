@@ -734,6 +734,9 @@ public class StreamSettings extends Activity {
                 return;
             }
 
+            // The host display rows bind keys that older builds stored differently.
+            com.limelight.heokami.hostdisplay.HostDisplayStore.migrate(
+                    PreferenceManager.getDefaultSharedPreferences(getActivity()));
             addPreferencesFromResource(R.xml.preferences);
             retainSectionCategories(visibleSection);
 

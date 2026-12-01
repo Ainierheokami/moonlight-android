@@ -8,6 +8,8 @@ import android.preference.PreferenceManager;
 import android.view.Display;
 
 import com.limelight.R;
+import com.limelight.heokami.hostdisplay.HostDisplaySelection;
+import com.limelight.heokami.hostdisplay.HostDisplayStore;
 import com.limelight.nvstream.jni.MoonBridge;
 
 public class PreferenceConfiguration {
@@ -82,10 +84,6 @@ public class PreferenceConfiguration {
     private static final String GAMEPAD_MOTION_SENSORS_PREF_STRING = "checkbox_gamepad_motion_sensors";
     private static final String GAMEPAD_MOTION_FALLBACK_PREF_STRING = "checkbox_gamepad_motion_fallback";
     private static final String SHOW_OFFLINE_PCS_PREF_STRING = "checkbox_show_offline_pcs";
-    private static final String STREAM_ENHANCE_USE_VDD_PREF_STRING = "checkbox_stream_enhance_use_vdd";
-    private static final String STREAM_ENHANCE_SCREEN_MODE_PREF_STRING = "list_stream_enhance_screen_mode";
-    private static final String STREAM_ENHANCE_VDD_MODE_PREF_STRING = "list_stream_enhance_vdd_mode";
-    private static final String STREAM_ENHANCE_DISPLAY_NAME_PREF_STRING = "edittext_stream_enhance_display_name";
     private static final String STREAM_ENHANCE_ROTATION_SYNC_PREF_STRING = "checkbox_stream_enhance_rotation_sync";
     private static final String STREAM_ENHANCE_SUPPRESS_VIDEO_PREF_STRING = "checkbox_stream_enhance_suppress_video";
     private static final String FORCE_RESUME_CURRENT_SESSION_PREF_STRING = "checkbox_force_resume_current_session";
@@ -158,12 +156,10 @@ public class PreferenceConfiguration {
     public static final int DEFAULT_TOUCH_TAP_MOVE_DP = 8;
     private static final boolean DEFAULT_GAMEPAD_MOTION_FALLBACK = false;
     private static final boolean DEFAULT_SHOW_OFFLINE_PCS = true;
-    private static final boolean DEFAULT_STREAM_ENHANCE_USE_VDD = false;
     private static final boolean DEFAULT_STREAM_ENHANCE_ROTATION_SYNC = false;
     private static final boolean DEFAULT_STREAM_ENHANCE_SUPPRESS_VIDEO = false;
     private static final boolean DEFAULT_FORCE_RESUME_CURRENT_SESSION = false;
     private static final boolean DEFAULT_ENABLE_GAME_MENU_GESTURE_WAKE = false;
-    private static final String DEFAULT_STREAM_ENHANCE_MODE = "-1";
     public static final int DEFAULT_EDGE_MENU_HOT_ZONE_DP = 16;
     public static final int DEFAULT_EDGE_MENU_SWIPE_THRESHOLD_DP = 56;
 
@@ -232,10 +228,8 @@ public class PreferenceConfiguration {
     public boolean gamepadTouchpadAsMouse;
     public boolean gamepadMotionSensorsFallbackToDevice;
     public boolean showOfflinePcs;
-    public boolean streamEnhanceUseVdd;
-    public int streamEnhanceScreenMode;
-    public int streamEnhanceVddMode;
-    public String streamEnhanceDisplayName;
+    /** Host display to stream and its screen combination; see {@link HostDisplayStore}. */
+    public HostDisplaySelection hostDisplay;
     public boolean streamEnhanceRotationSync;
     public boolean streamEnhanceSuppressVideo;
     public boolean forceResumeCurrentSession;
@@ -763,10 +757,7 @@ public class PreferenceConfiguration {
         config.gamepadMotionSensors = prefs.getBoolean(GAMEPAD_MOTION_SENSORS_PREF_STRING, DEFAULT_GAMEPAD_MOTION_SENSORS);
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
         config.showOfflinePcs = prefs.getBoolean(SHOW_OFFLINE_PCS_PREF_STRING, DEFAULT_SHOW_OFFLINE_PCS);
-        config.streamEnhanceUseVdd = prefs.getBoolean(STREAM_ENHANCE_USE_VDD_PREF_STRING, DEFAULT_STREAM_ENHANCE_USE_VDD);
-        config.streamEnhanceScreenMode = parseIntPref(prefs, STREAM_ENHANCE_SCREEN_MODE_PREF_STRING, DEFAULT_STREAM_ENHANCE_MODE);
-        config.streamEnhanceVddMode = parseIntPref(prefs, STREAM_ENHANCE_VDD_MODE_PREF_STRING, DEFAULT_STREAM_ENHANCE_MODE);
-        config.streamEnhanceDisplayName = prefs.getString(STREAM_ENHANCE_DISPLAY_NAME_PREF_STRING, "");
+        config.hostDisplay = HostDisplayStore.load(prefs);
         config.streamEnhanceRotationSync = prefs.getBoolean(STREAM_ENHANCE_ROTATION_SYNC_PREF_STRING, DEFAULT_STREAM_ENHANCE_ROTATION_SYNC);
         config.streamEnhanceSuppressVideo = prefs.getBoolean(STREAM_ENHANCE_SUPPRESS_VIDEO_PREF_STRING, DEFAULT_STREAM_ENHANCE_SUPPRESS_VIDEO);
         config.forceResumeCurrentSession = prefs.getBoolean(FORCE_RESUME_CURRENT_SESSION_PREF_STRING, DEFAULT_FORCE_RESUME_CURRENT_SESSION);

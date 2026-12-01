@@ -1,10 +1,12 @@
 package com.limelight.nvstream
 
 /**
- * Sunshine extension parameters adapted from the protocol usage in
- * qiin2333/moonlight-vplus:
- * - app/src/main/java/com/limelight/nvstream/StreamConfiguration.kt
- * - app/src/main/java/com/limelight/nvstream/http/NvHTTP.kt
+ * Foundation Sunshine launch parameters, following the protocol used by
+ * qiin2333/moonlight-vplus (StreamConfiguration.kt / NvHTTP.kt):
+ * - `useVdd`: stream a virtual display.
+ * - `customScreenMode`: the host's `device_prep_e` (0 no operation, 1 activate, 2 primary,
+ *   3 only display, 4 secondary); -1 / absent keeps the host configuration.
+ * - `display_name`: device id or GDI name of the display to stream.
  *
  * This file keeps the local implementation small and source-attributed while
  * avoiding a direct copy of the upstream Kotlin code.
@@ -12,31 +14,24 @@ package com.limelight.nvstream
 object StreamEnhancement {
     @JvmStatic
     fun appendLaunchQuery(baseQuery: String, context: ConnectionContext): String {
-        val config = context.streamConfig
         if (context.isNvidiaServerSoftware) {
             return baseQuery
         }
 
-        // 如果用户根本没有开启任何 Sunshine 扩展参数，保持 100% 原始 baseQuery，零侵入保障常规串流绝对安全与兼容性
+        // Without any extension in use the query stays exactly what stock Moonlight sends.
         if (!hasActiveSunshineExtension(context)) {
             return baseQuery
         }
 
+        val config = context.streamConfig
         val query = StringBuilder(baseQuery)
         if (config.resolutionScale != 100) {
             query.append("&resolutionScale=").append(config.resolutionScale)
         }
-        if (config.useVdd) {
-            query.append("&useVdd=1")
-        } else {
-            query.append("&useVdd=0")
-        }
-
+        // Explicit 0 as well: a VDD → physical switch must not inherit anything host-side.
+        query.append("&useVdd=").append(if (config.useVdd) 1 else 0)
         if (config.customScreenMode >= 0) {
             query.append("&customScreenMode=").append(config.customScreenMode)
-        }
-        if (config.customVddScreenMode >= 0) {
-            query.append("&customVddScreenMode=").append(config.customVddScreenMode)
         }
         context.displayName?.takeIf { it.isNotBlank() }?.let {
             query.append("&display_name=").append(it)
@@ -50,7 +45,6 @@ object StreamEnhancement {
         return config.resolutionScale != 100 ||
             config.useVdd ||
             config.customScreenMode >= 0 ||
-            config.customVddScreenMode >= 0 ||
             !context.displayName.isNullOrBlank()
     }
 

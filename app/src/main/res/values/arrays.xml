@@ -174,14 +174,29 @@
         <item>300</item>
         <item>350</item>
     </string-array>
-    <string-array name="stream_enhance_mode_names">
-        <item>@string/stream_enhance_mode_auto</item>
-        <item>@string/stream_enhance_mode_primary</item>
-        <item>@string/stream_enhance_mode_secondary</item>
+    <!-- Foundation Sunshine device_prep_e; same order as moonlight-vplus. Keep in sync with ScreenMode.MENU_ORDER. -->
+    <string-array name="host_screen_combination_names">
+        <item>@string/screen_mode_host_default</item>
+        <item>@string/screen_mode_no_operation</item>
+        <item>@string/screen_mode_activate</item>
+        <item>@string/screen_mode_primary</item>
+        <item>@string/screen_mode_secondary</item>
+        <item>@string/screen_mode_exclusive</item>
     </string-array>
-    <string-array name="stream_enhance_mode_values" translatable="false">
+    <string-array name="host_screen_combination_descriptions">
+        <item>@string/screen_mode_host_default_desc</item>
+        <item>@string/screen_mode_no_operation_desc</item>
+        <item>@string/screen_mode_activate_desc</item>
+        <item>@string/screen_mode_primary_desc</item>
+        <item>@string/screen_mode_secondary_desc</item>
+        <item>@string/screen_mode_exclusive_desc</item>
+    </string-array>
+    <string-array name="host_screen_combination_values" translatable="false">
         <item>-1</item>
         <item>0</item>
         <item>1</item>
+        <item>2</item>
+        <item>4</item>
+        <item>3</item>
     </string-array>
 </resources>

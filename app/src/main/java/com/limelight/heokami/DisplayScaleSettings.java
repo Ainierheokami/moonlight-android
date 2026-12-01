@@ -105,19 +105,7 @@ public final class DisplayScaleSettings {
     }
 
     public static boolean isVirtualDisplay(NvHTTP.DisplayInfo info) {
-        if (info == null) {
-            return false;
-        }
-        return containsVirtualHint(info.displayName) || containsVirtualHint(info.friendlyName)
-                || containsVirtualHint(info.deviceId);
-    }
-
-    private static boolean containsVirtualHint(String value) {
-        if (value == null) {
-            return false;
-        }
-        String lower = value.toLowerCase(Locale.ROOT);
-        return lower.contains("zako") || lower.contains("virtual");
+        return com.limelight.heokami.hostdisplay.HostDisplays.isVirtual(info);
     }
 
     /** Human label for a global value. */
