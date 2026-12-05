@@ -62,6 +62,63 @@ jobs:
           done
           yes | sdkmanager --licenses >/dev/null
 
+      # libheokami_easytier.so (EasyTier core + JNI bridge, native/easytier-bridge) is built once
+      # per version of that directory and kept as the asset of a prerelease named after its git
+      # tree: later builds download it instead of compiling EasyTier again (about 20 minutes).
+      - name: Find prebuilt EasyTier library
+        id: easytier
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key="$(git rev-parse --short=12 HEAD:native/easytier-bridge)"
+          tag="easytier-native-$key"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/easytier"
+          if gh release download "$tag" -D "$RUNNER_TEMP/easytier" -p easytier-jniLibs.tar.gz; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "Using $tag"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "$tag not published yet: building it"
+          fi
+
+      - name: Install EasyTier build tools
+        if: steps.easytier.outputs.found != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq protobuf-compiler libprotobuf-dev libclang-dev
+          rustup toolchain install 1.95 --profile minimal --target aarch64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Build EasyTier library
+        if: steps.easytier.outputs.found != 'true'
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/easytier-target"
+          native/easytier-bridge/build.sh arm64-v8a
+          tar -czf "$RUNNER_TEMP/easytier/easytier-jniLibs.tar.gz" -C app/src/main/jniLibs .
+
+      - name: Publish EasyTier library
+        if: steps.easytier.outputs.found != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.easytier.outputs.tag }}
+          KEY: ${{ steps.easytier.outputs.key }}
+        run: |
+          commit="$(sed -n 's/^EASYTIER_COMMIT=//p' native/easytier-bridge/build.sh)"
+          notes="libheokami_easytier.so for arm64-v8a, built from native/easytier-bridge (tree $KEY, commit ${GITHUB_SHA}) and EasyTier https://github.com/Ainierheokami/EasyTier/commit/$commit (LGPL-3.0). Used by the APK builds; not an app release."
+          gh release create "$TAG" --prerelease --latest=false --target "${GITHUB_SHA}" \
+            --title "EasyTier native library $KEY" --notes "$notes" || true
+          gh release upload "$TAG" "$RUNNER_TEMP/easytier/easytier-jniLibs.tar.gz" --clobber
+
+      - name: Unpack EasyTier library
+        if: steps.easytier.outputs.found == 'true'
+        run: |
+          mkdir -p app/src/main/jniLibs
+          tar -xzf "$RUNNER_TEMP/easytier/easytier-jniLibs.tar.gz" -C app/src/main/jniLibs
+          find app/src/main/jniLibs -name '*.so' -exec ls -l {} +
+
       - name: Normalize CI Gradle properties
         run: |
           sed -i '/^systemProp\.http\.proxy/d' gradle.properties
@@ -96,6 +153,13 @@ jobs:
 
       - name: Build nonRoot release APK
         run: ./gradlew :app:assembleNonRootRelease --stacktrace
+
+      - name: Check the APKs carry EasyTier
+        run: |
+          for apk in app/build/outputs/apk/nonRoot/*/*.apk; do
+            unzip -l "$apk" | grep -q 'lib/arm64-v8a/libheokami_easytier.so' \
+              || { echo "$apk has no libheokami_easytier.so" >&2; exit 1; }
+          done
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -44,6 +44,9 @@ fi
 args=()
 for abi in "${ABIS[@]}"; do args+=(-t "$abi"); done
 
+# 16 KB pages (Android 15+ devices may use them): align the library's segments for both sizes.
+export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384"
+
 # API 21 is the app's minSdk.
 cargo +"$TOOLCHAIN" ndk "${args[@]}" -P 21 -o "$JNI_LIBS" build --release --locked
 
