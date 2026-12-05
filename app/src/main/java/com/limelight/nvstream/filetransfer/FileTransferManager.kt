@@ -30,7 +30,8 @@ class FileTransferManager(
 
         fun onSaveProgress(loaded: Long, total: Long, filesDone: Int, fileCount: Int, current: String?)
 
-        fun onSaveFinished(files: Int, error: Throwable?, cancelled: Boolean)
+        /** `result` is null when the save failed or was cancelled. */
+        fun onSaveFinished(result: HostFileSaver.SaveResult?, error: Throwable?, cancelled: Boolean)
 
         fun onOfferSent(fileCount: Int, totalSize: Long)
 
@@ -142,15 +143,15 @@ class FileTransferManager(
         saver = current
         saveExecutor.execute {
             try {
-                val files = current.save(offer, tree) { loaded, total, done, count, name ->
+                val result = current.save(offer, tree) { loaded, total, done, count, name ->
                     listener.onSaveProgress(loaded, total, done, count, name)
                 }
-                listener.onSaveFinished(files, null, false)
+                listener.onSaveFinished(result, null, false)
             } catch (e: HostFileSaver.CancelledException) {
-                listener.onSaveFinished(0, null, true)
+                listener.onSaveFinished(null, null, true)
             } catch (e: Exception) {
                 LimeLog.warning("File transfer: saving the host's files failed: ${e.message}")
-                listener.onSaveFinished(0, e, false)
+                listener.onSaveFinished(null, e, false)
             } finally {
                 if (saver === current) saver = null
             }

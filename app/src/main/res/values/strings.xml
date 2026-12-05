@@ -302,6 +302,7 @@
     <string name="summary_automatic_reconnect_enabled">Retry the currently selected address after a transient connection failure. Other addresses are never used.</string>
     <string name="automatic_reconnect_status">Connection lost. Reconnecting (%1$d/%2$d)…</string>
     <string name="automatic_reconnect_cancel">Cancel reconnect</string>
+    <string name="conn_cancel">Cancel</string>
     <string name="title_background_reconnect_timeout">Background reconnect timeout</string>
     <string name="summary_background_reconnect_timeout">Longest time in the background (kept streaming or waiting to reconnect) before the stream ends (0 = no limit)</string>
     <string name="suffix_background_reconnect_timeout_minutes">minutes</string>
@@ -359,7 +360,7 @@
     <string name="analogscroll_left">Left analog stick</string>
     <string name="title_edittext_simple_perf_overlay">Edit simplify performance display templates</string>
     <string name="summary_edittext_simple_perf_overlay">Click edit to simplify performance template</string>
-    <string name="default_template_simple_perf_overlay">\@data13 @data2 FPS:@data1 Encoding/decoding:@data4 Delay:@data3 Loss:@data5 Traffic:@data11</string>
+    <string name="default_template_simple_perf_overlay">\@data13 @data2 FPS:@data1 Encoding/decoding:@data4 Delay:@data3 Loss:@data5 Traffic:@data11{et: ET:@data14 @data15}</string>
     <string name="game_menu_disconnect">Disconnect</string>
     <string name="game_menu_change_touch">Touch mode</string>
     <string name="game_menu_toggle_perf_overlay">Toggle performance overlay</string>
@@ -476,7 +477,7 @@
     <string name="virtual_keyboard_menu_opacity_hint">Opacity</string>
     <string name="virtual_keyboard_menu_pressed_color_hint">Pressed button color</string>
     <string name="virtual_keyboard_menu_normal_color_hint">Normal button color</string>
-    <string name="instruction_text_simple_perf_overlay">Default Template:  %s --------- Brief Description: FPS: @data1 (Frames Per Second) Decoding Algorithm: @data2 Average Connection Latency: @data3 Processing Latency (Avg. Encoding / Avg. Decoding): @data4 Packet Loss: @data5 Video Download Speed: @data6 (Actual) Video Upload Speed: @data7 (Not Applicable/N/A) Audio Download Speed: @data8 (Estimated) Audio Upload Speed: @data9 (Estimated) Total Speed: @data10 (Estimated) Actual Download Speed: @data11 Actual Upload Speed: @data12 Resolution: @data13</string>
+    <string name="instruction_text_simple_perf_overlay">Default Template:  %s --------- Brief Description: FPS: @data1 (Frames Per Second) Decoding Algorithm: @data2 Average Connection Latency: @data3 Processing Latency (Avg. Encoding / Avg. Decoding): @data4 Packet Loss: @data5 Video Download Speed: @data6 (Actual) Video Upload Speed: @data7 (Not Applicable/N/A) Audio Download Speed: @data8 (Estimated) Audio Upload Speed: @data9 (Estimated) Total Speed: @data10 (Estimated) Actual Download Speed: @data11 Actual Upload Speed: @data12 Resolution: @data13 --------- Through EasyTier: Route (direct/relay·tunnel, e.g. Direct·UDP): @data14 EasyTier latency: @data15 Tunnel download: @data16 Tunnel/stream data ratio: @data17 (includes FEC) Tunnel protocol (UDP/TCP…): @data18 @data11/@data12 then show the tunnel\'s actual traffic --------- Optional parts (shown only when the condition holds): {et:text} streaming through EasyTier {!et:text} not through EasyTier {direct:text} EasyTier direct {relay:text} EasyTier relayed. The text may hold placeholders, e.g. {et: Route:@data14 Tunnel:@data16}</string>
     <string name="edit_button">Edit</string>
     <string name="del_button">Delete</string>
     <string name="macro_editor_add_button">Add Macro</string>
@@ -830,6 +831,9 @@
     <string name="display_physical_primary">物理主屏幕</string>
     <string name="display_custom">自定义显示器</string>
     <string name="display_current_status">当前串流：%1$s\n设备 ID：%2$s</string>
+    <string name="display_streaming_now">Streaming now</string>
+    <string name="display_list_heading">All displays</string>
+    <string name="display_current_badge">Current</string>
     <string name="display_switch_title">切换显示器</string>
     <string name="display_switching_to">正在切换到: %1$s，请稍候...</string>
     <string name="display_already_selected">当前已经是这个显示器</string>
@@ -1063,6 +1067,13 @@
     <string name="file_transfer_card_cancel">取消传输</string>
     <string name="file_transfer_card_save_failed">保存失败</string>
     <string name="file_transfer_card_saved_in">已存到「%1$s」</string>
+    <string name="file_transfer_open">Open</string>
+    <string name="file_transfer_open_with">Open with</string>
+    <string name="file_transfer_share">Share</string>
+    <string name="file_transfer_share_all">Share all</string>
+    <string name="file_transfer_open_folder">Open folder</string>
+    <string name="file_transfer_no_app">No app can open this</string>
+    <string name="file_transfer_demo_action">Demo: no file was saved</string>
     <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
 
     <!-- Background playback -->
@@ -1078,4 +1089,5 @@
     <string name="file_transfer_image_sent">图片已放到主机剪贴板，直接粘贴即可</string>
     <string name="game_menu_floating_mouse">悬浮鼠标</string>
     <string name="floating_mouse_hint">单指移动 · 轻点左键 · 双指轻点右键 · 双指滑动滚动 · 轻点后按住拖动</string>
+    <string name="clipboard_paste_empty">剪贴板里没有文本</string>
 </resources>

@@ -223,7 +223,8 @@ public class PcRecyclerAdapter extends RecyclerView.Adapter<PcRecyclerAdapter.Pc
             
             gridText.setText(computer.details.name);
             if (addressText != null) {
-                addressText.setText(computer.address != null ? computer.address.address : "");
+                String easyTierLabel = com.limelight.heokami.easytier.EasyTierHosts.cardLabel(itemView.getContext(), computer.address);
+                addressText.setText(easyTierLabel != null ? easyTierLabel : computer.address != null ? computer.address.address : "");
             }
             
             // 处理配对状态显示
@@ -293,19 +294,12 @@ public class PcRecyclerAdapter extends RecyclerView.Adapter<PcRecyclerAdapter.Pc
             itemView.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (computer.details.state == ComputerDetails.State.OFFLINE ||
+                    if (pcView != null) {
+                        pcView.handleComputerClick(itemView, computer);
+                    } else if (computer.details.state == ComputerDetails.State.OFFLINE ||
                         (computer.details.state == ComputerDetails.State.UNKNOWN && computer.address == null)) {
                         // Open the context menu if a PC is offline or refreshing (and we have no address to try)
                         itemView.showContextMenu();
-                    } else if (computer.details.pairState != PairingManager.PairState.PAIRED) {
-                        // Pair an unpaired machine by default
-                        if (pcView != null) {
-                            pcView.doPair(computer);
-                        }
-                    } else {
-                        if (pcView != null) {
-                            pcView.doAppList(computer, false, false);
-                        }
                     }
                 }
             });

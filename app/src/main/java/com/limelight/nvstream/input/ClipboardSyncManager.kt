@@ -56,6 +56,11 @@ class ClipboardSyncManager(
     private val syncImage: Boolean,
     private val fileProviderAuthority: String,
     private val nvHttpProvider: ClipboardHttpProvider? = null,
+    /**
+     * [lastDispatchedFingerprint] of the manager this one replaces in the same stream (a reconnect):
+     * what the host already has is not sent again, which could overwrite a newer copy made there.
+     */
+    initialFingerprint: Long = 0L,
 ) : MoonBridge.ClipboardListener {
 
     private val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -69,7 +74,9 @@ class ClipboardSyncManager(
     // Used to suppress duplicates when the focus-regain poll sees the same
     // clip we already sent (the OnPrimaryClipChangedListener would normally
     // not refire, but the polling path will re-read it on every focus gain).
-    @Volatile private var lastDispatchedFingerprint: Long = 0L
+    // Also set for text received from the host, which is on both sides already.
+    @Volatile var lastDispatchedFingerprint: Long = initialFingerprint
+        private set
 
     private var blobExecutor: ExecutorService? = null
 
@@ -92,6 +99,8 @@ class ClipboardSyncManager(
         }
     }
 
+    private val startPoll = Runnable { onFocusGained() }
+
     fun start() {
         if (!syncText && !syncImage) return
         if (blobExecutor == null && nvHttpProvider != null) {
@@ -101,6 +110,10 @@ class ClipboardSyncManager(
         }
         MoonBridge.setClipboardListener(this)
         clipboard.addPrimaryClipChangedListener(primaryClipListener)
+        // What was copied before the stream (re)connected: the listener only reports later changes,
+        // and the focus poll ran before this manager existed. Android lets the app read the
+        // clipboard only while its window has focus, so this runs on the main thread a moment on.
+        mainHandler.postDelayed(startPoll, START_POLL_DELAY_MS)
     }
 
     fun stop() {
@@ -109,7 +122,7 @@ class ClipboardSyncManager(
         synchronized(recentSentTokens) { recentSentTokens.clear() }
         blobExecutor?.shutdownNow()
         blobExecutor = null
-        lastDispatchedFingerprint = 0L
+        mainHandler.removeCallbacks(startPoll)
     }
 
     /**
@@ -127,6 +140,24 @@ class ClipboardSyncManager(
         } catch (t: Throwable) {
             LimeLog.warning("Clipboard focus poll failed: ${t.message}")
         }
+    }
+
+    /**
+     * Puts the phone's current text clip into the host's clipboard now, even if it was sent before
+     * (the host may have copied something else since). Main thread. [onDelivered] runs on the main
+     * thread once the host has it (after the upload, for text over the inline size); false when
+     * there is no text to send or text sync is off.
+     */
+    fun pushTextNow(onDelivered: Runnable?): Boolean {
+        if (!syncText) return false
+        val clip = clipboard.primaryClip ?: return false
+        if (clip.itemCount == 0) return false
+        val text = clip.getItemAt(0).coerceToText(context)?.toString().orEmpty()
+        if (text.isEmpty()) return false
+        lastDispatchedFingerprint = 0L
+        sendPayloadOrBlob(MoonBridge.LI_CLIPBOARD_KIND_TEXT, MIME_TEXT, text.toByteArray(Charsets.UTF_8), "文本",
+            onDelivered?.let { done -> Runnable { mainHandler.post(done) } })
+        return true
     }
 
     // ---------------------------------------------------------------------
@@ -222,7 +253,8 @@ class ClipboardSyncManager(
      * Inline path runs synchronously on the caller; blob path is dispatched to
      * the IO executor so the system clipboard listener returns promptly.
      */
-    private fun sendPayloadOrBlob(kind: Byte, mime: String, bytes: ByteArray, displayName: String) {
+    private fun sendPayloadOrBlob(kind: Byte, mime: String, bytes: ByteArray, displayName: String,
+                                  onSent: Runnable? = null) {
         if (bytes.isEmpty()) return
         // Suppress duplicates: focus-regain polling will re-read the same
         // clip on every focus event. We only care about new content.
@@ -231,6 +263,7 @@ class ClipboardSyncManager(
         lastDispatchedFingerprint = fp
         if (bytes.size <= MAX_PAYLOAD_BYTES) {
             sendInlinePayload(kind, bytes)
+            onSent?.run()
             return
         }
         if (bytes.size > BLOB_MAX_BYTES) {
@@ -259,6 +292,7 @@ class ClipboardSyncManager(
                     return@execute
                 }
                 sendInlinePayload(MoonBridge.LI_CLIPBOARD_KIND_REF, refPayload)
+                onSent?.run()
             } catch (t: Throwable) {
                 LimeLog.warning("Clipboard $displayName blob upload failed: ${t.message}")
             }
@@ -342,6 +376,8 @@ class ClipboardSyncManager(
 
     private fun applyInboundText(data: ByteArray) {
         val text = String(data, Charsets.UTF_8)
+        // The host has it: a later focus poll must not send it back.
+        lastDispatchedFingerprint = fingerprint(MoonBridge.LI_CLIPBOARD_KIND_TEXT, text.toByteArray(Charsets.UTF_8))
         postToClipboard { ClipData.newPlainText("Sunshine", text) }
     }
 
@@ -532,6 +568,7 @@ class ClipboardSyncManager(
         private const val MAX_PAYLOAD_BYTES = 65500 - MoonBridge.CLIPBOARD_WIRE_HEADER
         private const val MAX_IMAGE_PIXELS = 32L * 1024L * 1024L
         private const val ECHO_TTL_MS = 5_000L
+        private const val START_POLL_DELAY_MS = 300L
         private const val MAX_TOKEN_HISTORY = 16
         // Hard upper bound for any single clipboard blob (upload or download).
         // Comfortably covers a full-screen 4K PNG screenshot while preventing

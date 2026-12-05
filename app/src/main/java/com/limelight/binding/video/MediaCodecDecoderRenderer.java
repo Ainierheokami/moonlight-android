@@ -150,6 +150,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     // 实时速率
     private long lastUpdateTimeMs = 0;  // 上次更新的时间戳
+    // Stream payload (video + audio) of the last measured second, for EasyTier's tunnel/payload ratio
+    private double lastPayloadMBps = 0;
+
+    private double lastPayloadMBps(double videoMBps, double audioMBps) {
+        // The rates are 0 in windows shorter than a second: keep the last measured one.
+        if (videoMBps > 0) {
+            lastPayloadMBps = videoMBps + audioMBps;
+        }
+        return lastPayloadMBps;
+    }
 
     private NetSpeedMonitor netSpeedMonitor;
 
@@ -1749,10 +1759,17 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             ppsBuffers.clear();
         }
 
+        if (lastFrameNumber != frameNumber) {
+            // Freeze diagnostics for streams through EasyTier (a no-op otherwise)
+            com.limelight.heokami.easytier.EasyTierStreamDiagnostics.onFrame();
+        }
         lastFrameNumber = frameNumber;
 
         // Flip stats windows roughly every second
         if (SystemClock.uptimeMillis() >= activeWindowVideoStats.measurementStartTimestamp + 1000) {
+            // Relayed through EasyTier and dropping frames: it may suggest a lower bitrate.
+            com.limelight.heokami.easytier.EasyTierStreamMonitor.onVideoWindow(
+                    activeWindowVideoStats.framesLost, activeWindowVideoStats.totalFrames);
             if (prefs.enablePerfOverlay || prefs.enableSimplifyPerfOverlay) {
                 VideoStats lastTwo = new VideoStats();
                 lastTwo.add(lastWindowVideoStats);
@@ -1795,6 +1812,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 (float)lastTwo.totalHostProcessingLatency / 10 / lastTwo.framesWithHostProcessingLatency)).append('\n');
                     }
                     sb.append(context.getString(R.string.perf_overlay_dectime, decodeTimeMs));
+                    String easyTierLine = com.limelight.heokami.easytier.EasyTierStreamMonitor.overlayLine(context);
+                    if (easyTierLine != null) {
+                        sb.append('\n').append(easyTierLine);
+                    }
                     perfListener.onPerfUpdate(sb.toString());
                 }
                 else if (prefs.enableSimplifyPerfOverlay){
@@ -1850,7 +1871,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     data.put("@data11", String.format(Locale.getDefault(), "%.2fMB/s", relinputRateMBps)); // 真实输入流量速率);
                     data.put("@data12", String.format(Locale.getDefault(), "%.2fMB/s", reloutputRateMBps)); // 真实输出流量速率);
                     data.put("@data13", currentResolution); // 实时解码输出分辨率
-                    String result = TemplateRenderer.render(template, data);
+                    // EasyTier: @data14-17, and @data11/12 from the tunnel's own counters
+                    com.limelight.heokami.easytier.EasyTierStreamMonitor.templateValues(context,
+                            lastPayloadMBps(inputRateMBps, audioInputRateMBps), data);
+                    String result = TemplateRenderer.render(template, data,
+                            com.limelight.heokami.easytier.EasyTierStreamMonitor.templateFlags());
                     perfListener.onPerfUpdate(result);
                 }
             }

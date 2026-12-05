@@ -611,7 +611,9 @@ public class GameMenuFragment extends Fragment {
         }));
         actions.add(new GameMenuAction("send_clipboard", R.string.game_menu_send_clipboard_content, R.drawable.ic_clipboard, GameMenuSection.INPUT, 40, false, true, true, v -> {
             hideMenuWithAnimation();
-            conn.sendUtf8Text(getClipboardContentAsString(realGame, new int[]{3}, new long[]{30}));
+            if (realGame != null) {
+                realGame.pastePhoneClipboardOnHost();
+            }
         }));
         // Files copied through clipboard sync: the host's latest copy saved here, or files sent to the host.
         actions.add(new GameMenuAction("receive_host_files", 0, R.drawable.ic_file_download, GameMenuSection.INPUT, 45, false, true, realGame != null, v -> {
@@ -1687,175 +1689,130 @@ public class GameMenuFragment extends Fragment {
     private void showSwitchDisplayDialog() {
         AppToast.makeText(game, game.getString(R.string.display_loading_list), AppToast.LENGTH_SHORT).show();
         AppExecutors.execute(() -> {
+            List<NvHTTP.DisplayInfo> listed;
             try {
-                final List<NvHTTP.DisplayInfo> rawDisplays = withHostDefaultDisplay(conn.getDisplays());
-                new Handler(Looper.getMainLooper()).post(() -> {
-                    if (!canShowSwitchDisplayUi()) {
-                        return;
-                    }
-
-                    if (rawDisplays == null || rawDisplays.isEmpty()) {
-                        showFallbackSwitchDisplayDialog();
-                        return;
-                    }
-                    String cachedGuid = HostDisplayStore.cachedPhysicalId(game);
-                    final List<NvHTTP.DisplayInfo> displays = HostDisplays.withPlaceholders(rawDisplays, cachedGuid,
-                            game.getString(R.string.display_physical_primary_host),
-                            game.getString(R.string.display_virtual_forced));
-
-                    HostDisplaySelection current = HostDisplayStore.load(game);
-                    String currentConfigDisplay = current.getDisplayId();
-                    boolean currentConfigUseVdd = current.getUseVdd();
-                    String currentConfigLabel = current.getLabel();
-
-                    NvHTTP.DisplayInfo currentInfo = HostDisplays.find(displays, current);
-                    if (currentInfo == null && current.isHostDefault()) {
-                        // Streaming the host's default display: the one the host answers for no selector.
-                        for (NvHTTP.DisplayInfo info : displays) {
-                            if (isHostDefaultDisplay(info)) {
-                                currentInfo = info;
-                                break;
-                            }
-                        }
-                    }
-                    
-                    String currentDisplayNameText;
-                    String currentDeviceIdText;
-                    if (currentInfo != null) {
-                        currentDisplayNameText = getDisplayNickname(currentInfo);
-                        currentDeviceIdText = getDisplayIdentifier(currentInfo);
-                    } else {
-                        if (currentConfigUseVdd) {
-                            currentDisplayNameText = !isBlank(currentConfigLabel) ? currentConfigLabel : game.getString(R.string.display_virtual_forced);
-                            currentDeviceIdText = "VDD";
-                        } else if (currentConfigDisplay == null || currentConfigDisplay.trim().isEmpty()) {
-                            currentDisplayNameText = !isBlank(currentConfigLabel) ? currentConfigLabel : game.getString(R.string.display_physical_primary);
-                            currentDeviceIdText = (cachedGuid != null && !cachedGuid.trim().isEmpty()) ? cachedGuid : "\\\\.\\DISPLAY1";
-                        } else {
-                            currentDisplayNameText = !isBlank(currentConfigLabel) ? currentConfigLabel : game.getString(R.string.display_custom);
-                            currentDeviceIdText = currentConfigDisplay;
-                        }
-                    }
-                    
-                    // 构建精美自定义 View
-                    LinearLayout layout = new LinearLayout(game);
-                    layout.setOrientation(LinearLayout.VERTICAL);
-                    layout.setPadding(dp(24), dp(16), dp(24), dp(12));
-                    
-                    TextView tvStatus = new TextView(game);
-                    tvStatus.setText(game.getString(R.string.display_current_status, currentDisplayNameText, currentDeviceIdText));
-                    tvStatus.setTextColor(0xFFB0B0B0);
-                    tvStatus.setTextSize(13);
-                    tvStatus.setLineSpacing(0, 1.2f);
-                    layout.addView(tvStatus);
-                    
-                    View divider = new View(game);
-                    divider.setBackgroundColor(0xFF38383A);
-                    LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-                    dividerLp.topMargin = dp(12);
-                    dividerLp.bottomMargin = dp(8);
-                    layout.addView(divider, dividerLp);
-                    
-                    OverlayAlertDialog.Builder builder = new OverlayAlertDialog.Builder(game);
-                    builder.setTitle(game.getString(R.string.display_switch_title));
-                    builder.setView(layout);
-                    builder.setNegativeButton(android.R.string.cancel, null);
-                    
-                    final OverlayAlertDialog dialog = builder.create();
-                    
-                    int addedItems = 0;
-                    int otherItems = 0;
-                    for (NvHTTP.DisplayInfo selected : displays) {
-                        // 过滤掉当前正在串流的显示器
-                        boolean isCurrent = false;
-                        if (currentConfigUseVdd && isBlank(currentConfigDisplay)) {
-                            isCurrent = HostDisplays.isVirtual(selected);
-                        } else {
-                            isCurrent = HostDisplays.matches(selected, currentDeviceIdText);
-                        }
-                        
-                        // The current display stays in the list so its DPI can still be adjusted.
-                        // Skip it only when there's nothing to do with it (synthetic placeholder).
-                        boolean canAdjustScale = canOfferDisplayScale(selected);
-                        if (isCurrent && !canAdjustScale) {
-                            continue;
-                        }
-                        
-                        LinearLayout row = new LinearLayout(game);
-                        row.setOrientation(LinearLayout.HORIZONTAL);
-                        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                        row.setPadding(dp(8), dp(4), dp(8), dp(4));
-
-                        TextView item = new TextView(game);
-                        item.setText(isCurrent
-                                ? game.getString(R.string.display_current_option, getDisplayOptionLabel(selected))
-                                : getDisplayOptionLabel(selected));
-                        item.setTextColor(0xFFFFFFFF);
-                        item.setTextSize(15);
-                        item.setPadding(dp(8), dp(10), dp(8), dp(10));
-                        item.setClickable(true);
-                        item.setBackgroundResource(android.R.drawable.list_selector_background);
-
-                        final boolean selectedIsCurrent = isCurrent;
-                        item.setOnClickListener(v -> {
-                            if (selectedIsCurrent) {
-                                AppToast.makeText(game, game.getString(R.string.display_already_selected), AppToast.LENGTH_SHORT).show();
-                                return;
-                            }
-
-                            String toastText = getDisplayNickname(selected);
-                            AppToast.makeText(game, game.getString(R.string.display_switching_to, toastText), AppToast.LENGTH_SHORT).show();
-                            host.switchHostDisplay(HostDisplays.selectionValue(selected),
-                                    HostDisplays.isVirtual(selected), toastText);
-                            dialog.dismiss();
-                        });
-
-                        LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                        row.addView(item, itemParams);
-
-                        if (canAdjustScale) {
-                            Button scaleButton = new Button(game);
-                            scaleButton.setText(selected.supportsScale() && selected.currentScalePercent != null
-                                    ? game.getString(R.string.display_scale_button, selected.currentScalePercent)
-                                    : game.getString(R.string.display_scale_button_unknown));
-                            scaleButton.setTextSize(11);
-                            scaleButton.setAllCaps(false);
-                            scaleButton.setOnClickListener(v -> {
-                                // Close the switch list first: stacking the DPI picker on top of it
-                                // left two overlays open and the list showed a stale DPI value.
-                                dialog.dismiss();
-                                openDisplayScaleDialog(selected);
-                            });
-                            row.addView(scaleButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
-                        }
-
-                        layout.addView(row);
-                        addedItems++;
-                        if (!isCurrent) {
-                            otherItems++;
-                        }
-                    }
-                    
-                    if (otherItems == 0) {
-                        TextView itemEmpty = new TextView(game);
-                        itemEmpty.setText(game.getString(R.string.display_none_other));
-                        itemEmpty.setTextColor(0xFF8E8E93);
-                        itemEmpty.setTextSize(14);
-                        itemEmpty.setGravity(android.view.Gravity.CENTER);
-                        itemEmpty.setPadding(dp(16), dp(16), dp(16), dp(16));
-                        layout.addView(itemEmpty);
-                    }
-                    
-                    dialog.show();
-                });
+                listed = withHostDefaultDisplay(conn.getDisplays());
             } catch (Exception e) {
-                new Handler(Looper.getMainLooper()).post(() -> {
-                    if (canShowSwitchDisplayUi()) {
-                        showFallbackSwitchDisplayDialog();
-                    }
-                });
+                listed = null;
             }
+            // The display this stream captures, from hosts that can say (target=current). The host
+            // leaves it out of /displays while streaming, so without this the list may lack it.
+            NvHTTP.DisplayInfo captured = null;
+            try {
+                captured = DisplayScaleSession.currentCapture(conn, 1);
+            } catch (Exception ignored) {
+                // An older host: the saved selection says which display is streamed.
+            }
+            final List<NvHTTP.DisplayInfo> rawDisplays = listed;
+            final NvHTTP.DisplayInfo capturedDisplay = captured;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (!canShowSwitchDisplayUi()) {
+                    return;
+                }
+                if ((rawDisplays == null || rawDisplays.isEmpty()) && capturedDisplay == null) {
+                    showFallbackSwitchDisplayDialog();
+                    return;
+                }
+                showSwitchDisplayList(rawDisplays, capturedDisplay);
+            });
         });
+    }
+
+    /** The switcher for `rawDisplays` (the host's list), with the streamed display always in it. */
+    private void showSwitchDisplayList(List<NvHTTP.DisplayInfo> rawDisplays, NvHTTP.DisplayInfo captured) {
+        String cachedGuid = HostDisplayStore.cachedPhysicalId(game);
+        final List<NvHTTP.DisplayInfo> displays = HostDisplays.withPlaceholders(
+                rawDisplays != null ? rawDisplays : new ArrayList<>(), cachedGuid,
+                game.getString(R.string.display_physical_primary_host),
+                game.getString(R.string.display_virtual_forced));
+        HostDisplaySelection selection = HostDisplayStore.load(game);
+
+        // Which entry is streamed now: what the host says it captures, else the saved selection.
+        NvHTTP.DisplayInfo current = null;
+        if (captured != null) {
+            // The host's own answer for it: DPI changes then go by target=current.
+            NvHTTP.DisplayInfo listedSame = findSameDisplay(displays, captured);
+            if (listedSame != null) {
+                displays.remove(listedSame);
+            }
+            current = captured;
+            displays.add(0, captured);
+        }
+        if (current == null) {
+            current = HostDisplays.find(displays, selection);
+        }
+        if (current == null && selection.isHostDefault()) {
+            for (NvHTTP.DisplayInfo info : displays) {
+                if (isHostDefaultDisplay(info)) {
+                    current = info;
+                    break;
+                }
+            }
+        }
+        if (current == null && !isBlank(selection.getDisplayId())) {
+            // A chosen display the host doesn't list while capturing it (typically a second monitor).
+            String id = selection.getDisplayId().trim();
+            current = new NvHTTP.DisplayInfo(id, !isBlank(selection.getLabel()) ? selection.getLabel() : id, id);
+            displays.add(0, current);
+        }
+
+        String currentName;
+        String currentDetail;
+        if (current != null) {
+            currentName = getDisplayNickname(current);
+            currentDetail = getDisplayIdentifier(current);
+            // The streamed display first.
+            displays.remove(current);
+            displays.add(0, current);
+        } else if (selection.getUseVdd()) {
+            currentName = !isBlank(selection.getLabel()) ? selection.getLabel() : game.getString(R.string.display_virtual_forced);
+            currentDetail = "VDD";
+        } else {
+            currentName = !isBlank(selection.getLabel()) ? selection.getLabel() : game.getString(R.string.display_physical_primary);
+            currentDetail = !isBlank(cachedGuid) ? cachedGuid : HostDisplays.PHYSICAL_PLACEHOLDER;
+        }
+
+        List<DisplaySwitchSheet.Entry> entries = new ArrayList<>();
+        for (final NvHTTP.DisplayInfo info : displays) {
+            final boolean isCurrent = info == current;
+            final String name = getDisplayNickname(info);
+            String detail = getDisplayIdentifier(info);
+            if (HostDisplays.isVirtual(info)) {
+                detail = isBlank(detail) || HostDisplays.isVirtualFallback(info)
+                        ? game.getString(R.string.display_virtual)
+                        : game.getString(R.string.display_virtual) + " · " + detail;
+            }
+            String scaleText = null;
+            Runnable onScale = null;
+            if (canOfferDisplayScale(info)) {
+                scaleText = info.supportsScale() && info.currentScalePercent != null
+                        ? game.getString(R.string.display_scale_button, info.currentScalePercent)
+                        : game.getString(R.string.display_scale_button_unknown);
+                onScale = () -> openDisplayScaleDialog(info);
+            }
+            Runnable onSwitch = isCurrent ? null : () -> {
+                AppToast.makeText(game, game.getString(R.string.display_switching_to, name), AppToast.LENGTH_SHORT).show();
+                host.switchHostDisplay(HostDisplays.selectionValue(info), HostDisplays.isVirtual(info), name);
+            };
+            entries.add(new DisplaySwitchSheet.Entry(name, detail, isCurrent, scaleText, onSwitch, onScale));
+        }
+
+        new DisplaySwitchSheet(game).show(game.getString(R.string.display_switch_title), currentName, currentDetail,
+                entries, game.getString(R.string.display_none_other));
+    }
+
+    /** The entry of `list` that is the same monitor as `info` (by device id, else GDI name). */
+    private NvHTTP.DisplayInfo findSameDisplay(List<NvHTTP.DisplayInfo> list, NvHTTP.DisplayInfo info) {
+        for (NvHTTP.DisplayInfo existing : list) {
+            if (!isBlank(info.deviceId) && info.deviceId.equalsIgnoreCase(existing.deviceId)) {
+                return existing;
+            }
+            if (isBlank(info.deviceId) && !isBlank(info.displayName)
+                    && info.displayName.equalsIgnoreCase(existing.displayName)) {
+                return existing;
+            }
+        }
+        return null;
     }
 
     /** Number of attempts used when re-querying DPI options right before showing the picker. */

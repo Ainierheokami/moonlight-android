@@ -1,0 +1,166 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EasyTier 组网（免 VPN） -->
+<resources>
+    <string name="easytier_title">EasyTier 组网</string>
+    <string name="easytier_subtitle">不占用系统 VPN，只给 Moonlight 用</string>
+    <string name="easytier_settings_summary">异地串流：加入 EasyTier 网络，不占用系统 VPN</string>
+    <string name="easytier_new_network">新建网络</string>
+    <string name="easytier_new_network_title">新建网络</string>
+    <string name="easytier_network_subtitle">EasyTier 网络</string>
+
+    <string name="easytier_empty_title">还没有网络</string>
+    <string name="easytier_empty_text">填写 EasyTier 网络名、密钥和节点，Moonlight 就能通过它连接异地的主机。系统 VPN 不受影响，可以照常使用别的 VPN。</string>
+    <string name="easytier_section_networks">网络</string>
+    <string name="easytier_section_how">怎么用</string>
+    <string name="easytier_how_text">1. 新建网络，填写和主机端 EasyTier 相同的网络名与密钥。\n2. 在主机列表长按主机 →「EasyTier 连接」，选择网络并填写主机的虚拟 IP。也可以在下面直接通过网络添加新主机。\n3. 主机列表会多出一张「EasyTier」卡片，点它时网络没开会自动启动。</string>
+    <string name="easytier_add_host">通过 EasyTier 添加主机</string>
+    <string name="easytier_network_id_line">网络名 %1$s</string>
+    <string name="easytier_mode_auto_start">打开 Moonlight 时启动</string>
+    <string name="easytier_mode_on_demand">点主机时自动启动</string>
+    <string name="easytier_mode_on_demand_running">为串流自动启动，串流结束后断开</string>
+    <plurals name="easytier_bound_hosts">
+        <item quantity="other">%d 台主机</item>
+    </plurals>
+
+    <string name="easytier_status_stopped">未运行</string>
+    <string name="easytier_status_starting">正在启动…</string>
+    <string name="easytier_status_joining">正在加入网络…</string>
+    <string name="easytier_status_failed">启动失败：%1$s</string>
+    <plurals name="easytier_status_connected">
+        <item quantity="other">已连接 · 本机 %1$s · %2$d 个节点</item>
+    </plurals>
+
+    <string name="easytier_section_status">状态</string>
+    <string name="easytier_nodes">网络中的节点</string>
+    <string name="easytier_node_unnamed">未命名节点</string>
+    <string name="easytier_node_no_ip">无虚拟 IP</string>
+    <string name="easytier_node_direct">直连</string>
+    <string name="easytier_node_relay">中继（%1$d 跳）</string>
+    <string name="easytier_node_latency">%1$d ms</string>
+    <string name="easytier_start">启动</string>
+    <string name="easytier_stop">停止</string>
+
+    <string name="easytier_section_network">网络</string>
+    <string name="easytier_field_network_name">网络名称</string>
+    <string name="easytier_hint_network_name">和主机端一致</string>
+    <string name="easytier_field_network_secret">网络密钥</string>
+    <string name="easytier_hint_network_secret">和主机端一致</string>
+    <string name="easytier_show_secret">显示密钥</string>
+    <string name="easytier_field_peers">节点地址</string>
+    <string name="easytier_hint_peers">tcp://example.com:11010</string>
+    <string name="easytier_helper_peers">每行一个，例如公共节点或你自己的服务器：tcp://、udp://、ws://、wss://、quic://</string>
+    <string name="easytier_field_display_name">显示名称（可选）</string>
+    <string name="easytier_hint_display_name">不填则显示网络名称</string>
+
+    <string name="easytier_section_address">本机地址</string>
+    <string name="easytier_dhcp">自动分配虚拟 IP</string>
+    <string name="easytier_dhcp_summary">由网络分配一个未被占用的地址</string>
+    <string name="easytier_field_ipv4">固定虚拟 IP</string>
+    <string name="easytier_hint_ipv4">10.126.126.5/24</string>
+
+    <string name="easytier_section_connection">连接</string>
+    <string name="easytier_allow_relay">允许中继</string>
+    <string name="easytier_allow_relay_summary">打不通直连时经由其他节点转发。关闭后只走直连，连不上就失败</string>
+    <string name="easytier_latency_first">延迟优先</string>
+    <string name="easytier_latency_first_summary">选延迟最低的路径，而不是跳数最少的</string>
+    <string name="easytier_auto_start">打开 Moonlight 时启动</string>
+    <string name="easytier_auto_start_summary">关闭时，点这个网络的主机才自动启动</string>
+    <string name="easytier_stop_after_stream">串流结束后自动断开</string>
+    <string name="easytier_stop_after_stream_summary">只对点主机时自动启动的网络生效，省电</string>
+
+    <string name="easytier_section_hosts">通过这个网络连接的主机</string>
+    <string name="easytier_no_hosts">还没有主机</string>
+    <string name="easytier_host_line_online">%1$s:%2$d · 在线</string>
+    <string name="easytier_host_line_offline">%1$s:%2$d · 不在网络中</string>
+    <string name="easytier_add_host_here">通过这个网络添加新主机</string>
+    <string name="easytier_bind_existing_hint">已在列表里的主机：在主机列表长按它 →「EasyTier 连接」</string>
+
+    <string name="easytier_save">保存</string>
+    <string name="easytier_saved">已保存</string>
+    <string name="easytier_delete_network">删除网络</string>
+    <string name="easytier_delete_title">删除「%1$s」？</string>
+    <plurals name="easytier_delete_message">
+        <item quantity="other">网络会停止，通过它连接的 %d 台主机也会解除绑定。主机本身不会被删除。</item>
+    </plurals>
+    <string name="easytier_unsaved_title">放弃未保存的修改？</string>
+    <string name="easytier_unsaved_message">离开后这次的修改不会保留。</string>
+    <string name="easytier_unsaved_discard">放弃</string>
+    <string name="easytier_unsaved_keep">继续编辑</string>
+
+    <string name="easytier_error_network_name">请填写网络名称</string>
+    <string name="easytier_error_no_peers">至少填写一个节点</string>
+    <string name="easytier_error_peer_format">格式应为 协议://地址:端口，每行一个</string>
+    <string name="easytier_error_ipv4">请填写 IPv4 地址，例如 10.126.126.5/24</string>
+    <string name="easytier_error_config_title">EasyTier 不接受这个配置</string>
+    <string name="easytier_error_no_library">此设备没有 EasyTier 运行库（目前只支持 arm64 设备）</string>
+    <string name="easytier_error_network_missing">这台主机绑定的 EasyTier 网络已被删除</string>
+    <string name="easytier_error_stopped">EasyTier 网络已停止</string>
+    <string name="easytier_error_start_failed">EasyTier 启动失败：%1$s</string>
+    <string name="easytier_error_host_not_found">在「%2$s」里找不到 %1$s。确认主机端 EasyTier 已开启，并且虚拟 IP 正确。</string>
+    <string name="easytier_error_host_no_moonlight">%1$s 已在网络中，但连不上它的 Sunshine（端口 %2$d）。确认 Sunshine 在运行、端口设置一致。</string>
+    <string name="easytier_error_choose_network">请先选择网络</string>
+    <string name="easytier_error_host_ip">请填写主机的虚拟 IPv4，例如 10.126.126.2</string>
+    <string name="easytier_error_port">端口无效</string>
+    <string name="easytier_error_too_many_hosts">绑定的主机太多了</string>
+
+    <string name="easytier_connecting_title">EasyTier：%1$s</string>
+    <string name="easytier_connecting_network">正在加入网络…</string>
+    <string name="easytier_connecting_host">正在寻找主机 %1$s…</string>
+    <string name="easytier_connecting_moonlight">已找到主机，正在连接 Sunshine…</string>
+
+    <string name="easytier_host_menu">EasyTier 连接</string>
+    <string name="easytier_host_title">EasyTier 连接</string>
+    <string name="easytier_host_intro">选择这台主机所在的 EasyTier 网络和它的虚拟 IP。主机列表会多出一张「EasyTier」卡片，原来的地址照常可用。</string>
+    <string name="easytier_add_host_title">通过 EasyTier 添加主机</string>
+    <string name="easytier_add_host_subtitle">主机只能通过 EasyTier 访问时用这里</string>
+    <string name="easytier_add_host_intro">选择网络并填写主机的虚拟 IP。网络会自动启动，找到主机后把它加进主机列表，回到列表点它配对即可。</string>
+    <string name="easytier_section_choose_network">网络</string>
+    <string name="easytier_no_networks">还没有 EasyTier 网络</string>
+    <string name="easytier_section_host_address">主机</string>
+    <string name="easytier_field_host_ip">主机的虚拟 IP</string>
+    <string name="easytier_hint_host_ip">10.126.126.2</string>
+    <string name="easytier_helper_host_ip">主机在 EasyTier 里的 IPv4，可以在主机端 EasyTier 里看到，也可以从下面的节点里选</string>
+    <string name="easytier_nodes_need_running">网络运行后可以从在线节点里选</string>
+    <string name="easytier_start_to_list">启动网络</string>
+    <string name="easytier_nodes_waiting">正在等待节点上线…</string>
+    <string name="easytier_nodes_pick">在线节点（点一下填入）</string>
+    <string name="easytier_field_http_port">Sunshine 端口</string>
+    <string name="easytier_helper_http_port">主机 Sunshine 的基础端口，没改过就是 47989</string>
+    <string name="easytier_add_host_button">查找并添加</string>
+    <string name="easytier_add_host_failed">添加失败</string>
+    <string name="easytier_host_added">已添加 %1$s，回到主机列表点它即可配对</string>
+    <string name="easytier_host_saved">已保存，主机列表里会多出 EasyTier 卡片</string>
+    <string name="easytier_unbind">解除 EasyTier 连接</string>
+    <string name="easytier_unbind_message">%1$s 的 EasyTier 卡片会消失，主机和它的其他地址保留。</string>
+    <string name="easytier_card_label">EasyTier · %1$s</string>
+
+    <string name="easytier_notification_channel">EasyTier 组网</string>
+    <plurals name="easytier_notification_title">
+        <item quantity="other">EasyTier：%d 个网络运行中</item>
+    </plurals>
+    <string name="easytier_stop_all">全部停止</string>
+    <!-- 串流状态栏 -->
+    <string name="easytier_overlay_prefix">EasyTier：</string>
+    <string name="easytier_route_direct">直连 %1$s</string>
+    <string name="easytier_route_relay">中继（经 %1$s）</string>
+    <string name="easytier_route_unreachable">找不到主机</string>
+    <string name="easytier_overlay_loss">丢包 %1$.1f%%</string>
+    <string name="easytier_route_short_direct">直连</string>
+    <string name="easytier_route_short_relay">中继</string>
+    <string name="easytier_route_short_unreachable">断开</string>
+    <string name="easytier_switched_direct">EasyTier 已切换为直连 %1$s</string>
+    <string name="easytier_switched_relay">EasyTier 已切换为中继（经 %1$s）</string>
+    <string name="easytier_switched_unreachable">EasyTier 暂时找不到主机</string>
+    <string name="easytier_relay_bitrate_hint">当前经 EasyTier 中继，丢帧较多，建议在设置里降低码率</string>
+    <!-- 卡顿诊断 -->
+    <string name="easytier_section_diagnostics">卡顿诊断</string>
+    <string name="easytier_diag_none">通过 EasyTier 串流时画面卡住超过 1.5 秒，会自动记录前后几十秒的网络情况，这里还没有记录。</string>
+    <plurals name="easytier_diag_count">
+        <item quantity="other">记录了 %d 次画面卡住（最多保留 10 次），可以分享出去分析。</item>
+    </plurals>
+    <string name="easytier_diag_share">分享卡顿记录</string>
+    <string name="easytier_diag_clear">清除记录</string>
+    <!-- 重连前等待 EasyTier -->
+    <string name="easytier_reconnect_waiting">正在等待 EasyTier「%1$s」恢复连接…</string>
+    <string name="easytier_reconnect_restarting">EasyTier「%1$s」迟迟没恢复，正在重启网络…</string>
+</resources>

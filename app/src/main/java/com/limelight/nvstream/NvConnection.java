@@ -185,6 +185,10 @@ public class NvConnection {
     }
 
     private int detectServerConnectionType() {
+        if (com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(context.serverAddress.address)) {
+            // A loopback forward into an EasyTier network: remote, so packets fit the tunnel's MTU.
+            return StreamConfiguration.STREAM_CFG_REMOTE;
+        }
         ConnectivityManager connMgr = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Network activeNetwork = connMgr.getActiveNetwork();

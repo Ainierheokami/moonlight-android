@@ -40,5 +40,22 @@
             android:lineSpacingExtra="2dp"
             android:textColor="#98989D"
             android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/spinnerCancelButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginTop="10dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:focusable="true"
+            android:minHeight="40dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:gravity="center"
+            android:text="@string/conn_cancel"
+            android:textColor="#FFFFFF"
+            android:textSize="15sp"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

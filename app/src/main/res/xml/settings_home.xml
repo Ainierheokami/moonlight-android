@@ -24,6 +24,13 @@
             android:persistent="false"
             android:summary="@string/settings_section_host_summary"
             android:title="@string/settings_section_host" />
+        <Preference
+            android:key="nav_easytier"
+            android:icon="@drawable/ic_settings_network"
+            android:layout="@layout/settings_pref_nav"
+            android:persistent="false"
+            android:summary="@string/easytier_settings_summary"
+            android:title="@string/easytier_title" />
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/settings_group_input">

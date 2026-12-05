@@ -26,6 +26,12 @@ class HostFileSaver(
     /** The host's file came out shorter or longer than its offer said: not retried. */
     class SizeMismatchException(message: String) : IOException(message)
 
+    /** A file written by [save]: where it is now and its path in the offer (top-level renames applied). */
+    data class SavedFile(val uri: Uri, val path: String)
+
+    /** What [save] wrote: the files, and the top-level folders it created, all under [tree]. */
+    data class SaveResult(val tree: Uri, val files: List<SavedFile>, val topFolders: List<Uri>)
+
     fun interface Progress {
         fun onProgress(loaded: Long, total: Long, filesDone: Int, fileCount: Int, current: String?)
     }
@@ -36,8 +42,8 @@ class HostFileSaver(
         cancelled = true
     }
 
-    /** Blocking. Returns the number of files written; throws on failure or [CancelledException]. */
-    fun save(offer: FileOffer, treeUri: Uri, progress: Progress): Int {
+    /** Blocking. Returns what was written; throws on failure or [CancelledException]. */
+    fun save(offer: FileOffer, treeUri: Uri, progress: Progress): SaveResult {
         val root = DocumentFile.fromTreeUri(context, treeUri)
             ?: throw IOException("The chosen folder is not available")
         if (!root.canWrite()) throw IOException("The chosen folder is not writable")
@@ -47,6 +53,8 @@ class HostFileSaver(
         val renamed = HashMap<String, String>()
         var loaded = 0L
         var filesDone = 0
+        val saved = ArrayList<SavedFile>()
+        val topFolders = ArrayList<Uri>()
         val fileCount = offer.fileCount
         progress.onProgress(0, offer.totalSize, 0, fileCount, null)
 
@@ -65,6 +73,7 @@ class HostFileSaver(
                 val dir = if (existing != null && existing.isDirectory) existing
                 else parent.createDirectory(name) ?: throw IOException("Cannot create folder $name")
                 folders[if (parentKey.isEmpty()) name else "$parentKey/$name"] = dir
+                if (parentKey.isEmpty()) topFolders += dir.uri
                 return@forEachIndexed
             }
 
@@ -84,9 +93,10 @@ class HostFileSaver(
             }
             loaded = base + entry.size
             filesDone++
+            saved += SavedFile(file.uri, (parts + name).joinToString("/"))
             progress.onProgress(loaded, offer.totalSize, filesDone, fileCount, entry.path)
         }
-        return filesDone
+        return SaveResult(treeUri, saved, topFolders)
     }
 
     private fun download(offer: FileOffer, index: Int, entry: FileEntry, out: OutputStream, onBytes: (Long) -> Unit) {

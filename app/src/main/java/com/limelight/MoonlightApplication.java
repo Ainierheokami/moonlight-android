@@ -10,5 +10,7 @@ public class MoonlightApplication extends Application {
     public void onCreate() {
         super.onCreate();
         OverlayManager.getInstance().initialize(this);
+        // Before host polling starts: it asks EasyTier for bound hosts' addresses.
+        com.limelight.heokami.easytier.EasyTierHosts.init(this);
     }
 }

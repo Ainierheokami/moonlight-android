@@ -1,0 +1,33 @@
+[package]
+name = "heokami-easytier"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+description = "JNI bridge between Moonlight (com.limelight.heokami.easytier) and the EasyTier core, without TUN"
+license = "LGPL-3.0-only"
+
+[lib]
+name = "heokami_easytier"
+crate-type = ["cdylib"]
+
+[dependencies]
+# EasyTier core (LGPL-3.0). Built from our fork's branch heokami/v2.6.4 (the tag plus our patches),
+# see EASYTIER_COMMIT in build.sh: keep the tag here in step with it.
+easytier = { git = "https://github.com/EasyTier/EasyTier.git", tag = "v2.6.4" }
+jni = "0.21"
+dashmap = "6"
+uuid = "1"
+serde_json = "1"
+
+# The fork's commit, checked out by build.sh into vendor/ (not in git).
+[patch."https://github.com/EasyTier/EasyTier.git"]
+easytier = { path = "vendor/EasyTier/easytier" }
+
+[profile.release]
+# unwind, not abort: a panic in the core becomes a Java exception instead of killing the app.
+panic = "unwind"
+lto = true
+codegen-units = 1
+opt-level = 3
+strip = true

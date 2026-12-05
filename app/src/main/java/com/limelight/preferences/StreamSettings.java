@@ -646,6 +646,15 @@ public class StreamSettings extends Activity {
                     return true;
                 });
             }
+
+            // EasyTier networks have their own pages.
+            Preference easyTierNav = findPreference("nav_easytier");
+            if (easyTierNav != null) {
+                easyTierNav.setOnPreferenceClickListener(preference -> {
+                    startActivity(new Intent(getActivity(), com.limelight.heokami.easytier.ui.EasyTierNetworksActivity.class));
+                    return true;
+                });
+            }
         }
 
         private void updateHomeSummaries() {

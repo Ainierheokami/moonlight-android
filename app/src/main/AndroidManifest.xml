@@ -198,6 +198,30 @@
             android:label="Background Stream Service"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- EasyTier networks: foreground while any runs (no VpnService). Back goes through
+             onBackPressed (the application's enableOnBackInvokedCallback="false") so the pages can
+             ask before dropping unsaved edits. -->
+        <service
+            android:name=".heokami.easytier.EasyTierService"
+            android:label="EasyTier"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <activity
+            android:name=".heokami.easytier.ui.EasyTierNetworksActivity"
+            android:resizeableActivity="true"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:label="EasyTier" />
+        <activity
+            android:name=".heokami.easytier.ui.EasyTierNetworkActivity"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:label="EasyTier" />
+        <activity
+            android:name=".heokami.easytier.ui.EasyTierHostActivity"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:label="EasyTier" />
         <service
             android:name=".PairingService"
             android:label="Background Pairing Service"

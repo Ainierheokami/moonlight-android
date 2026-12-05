@@ -180,6 +180,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     public final static int GAMESTREAM_EOL_ID = 11;
     public final static int DELETE_IP_ID = 12;
     public final static int DISPLAY_SCALE_ID = 13;
+    public final static int EASYTIER_ID = 14;
 
     private void initializeViews() {
         Log.i("PcView", "initializeViews() called, pcGridAdapter: " + (pcGridAdapter != null));
@@ -286,6 +287,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Log.i("PcView", "onCreate() started");
+        // Networks marked "start when Moonlight opens".
+        com.limelight.heokami.easytier.EasyTierRuntime.INSTANCE.startAutoStartNetworks(this);
 
         // Assume we're in the foreground when created to avoid a race
         // between binding to CMS and onResume()
@@ -678,7 +681,9 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             menu.add(Menu.NONE, DISPLAY_SCALE_ID, 5, getResources().getString(R.string.pcview_menu_display_scale));
         }
         menu.add(Menu.NONE, TEST_NETWORK_ID, 5, getResources().getString(R.string.pcview_menu_test_network));
-        if (computer.address != null) {
+        menu.add(Menu.NONE, EASYTIER_ID, 5, getResources().getString(R.string.easytier_host_menu));
+        // An EasyTier card's address goes with its binding (the EasyTier page removes it).
+        if (computer.address != null && !com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(computer.address.address)) {
             menu.add(Menu.NONE, DELETE_IP_ID, 6, R.string.pc_view_delete_ip);
         }
         menu.add(Menu.NONE, DELETE_ID, 7, getResources().getString(R.string.pcview_menu_delete_pc));
@@ -1229,6 +1234,40 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         });
     }
 
+    /**
+     * A host card was tapped. An EasyTier card first starts its network and waits for the host
+     * when needed, then comes back here.
+     */
+    public void handleComputerClick(final View anchor, final ComputerObject computer) {
+        if (com.limelight.heokami.easytier.EasyTierHosts.prepare(this, computer.address,
+                () -> computer.address != null && computer.details.reachableAddresses.contains(computer.address),
+                () -> handleComputerClick(anchor, computer))) {
+            return;
+        }
+        if (computer.details.state == ComputerDetails.State.OFFLINE ||
+            (computer.details.state == ComputerDetails.State.UNKNOWN && computer.address == null)) {
+            // Open the context menu if a PC is offline or refreshing (and we have no address to try)
+            anchor.showContextMenu();
+        } else if (computer.details.pairState != PairState.PAIRED) {
+            // Pair an unpaired machine by default
+            doPair(computer);
+        } else {
+            doAppList(computer, false, false);
+        }
+    }
+
+    /** The page that binds this host to an EasyTier network. */
+    private void openEasyTierForHost(ComputerObject computer) {
+        Intent i = new Intent(this, com.limelight.heokami.easytier.ui.EasyTierHostActivity.class);
+        i.putExtra(com.limelight.heokami.easytier.ui.EasyTierHostActivity.EXTRA_HOST_UUID, computer.details.uuid);
+        i.putExtra(com.limelight.heokami.easytier.ui.EasyTierHostActivity.EXTRA_HOST_NAME, computer.details.name);
+        ComputerDetails.AddressTuple known = computer.details.activeAddress != null ? computer.details.activeAddress : computer.details.localAddress;
+        if (known != null && !com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(known.address)) {
+            i.putExtra(com.limelight.heokami.easytier.ui.EasyTierHostActivity.EXTRA_HTTP_PORT, known.port);
+        }
+        startActivity(i);
+    }
+
     public void doAppList(ComputerObject computer, boolean newlyPaired, boolean showHiddenGames) {
         if (computer.details.state == ComputerDetails.State.OFFLINE) {
             AppToast.makeText(PcView.this, getResources().getString(R.string.error_pc_offline), AppToast.LENGTH_SHORT).show();
@@ -1317,6 +1356,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
 
             case DISPLAY_SCALE_ID:
                showHostDisplayScaleSettings(computer.details);
+               return true;
+
+            case EASYTIER_ID:
+               openEasyTierForHost(computer);
                return true;
 
             default:
@@ -1441,6 +1484,10 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
               showHostDisplayScaleSettings(computer.details);
               return true;
 
+           case EASYTIER_ID:
+              openEasyTierForHost(computer);
+              return true;
+
            default:
                return false;
        }
@@ -1548,6 +1595,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             }
         });
 
+        addComputerAction(actionList, actionHandle, R.string.easytier_host_menu, false, new Runnable() {
+            @Override
+            public void run() {
+                openEasyTierForHost(computer);
+            }
+        });
+
         addComputerAction(actionList, actionHandle, R.string.pcview_menu_stream_enhance, false, new Runnable() {
             @Override
             public void run() {
@@ -1577,7 +1631,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             });
         }
 
-        if (computer.address != null) {
+        if (computer.address != null && !com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(computer.address.address)) {
             addComputerAction(actionList, actionHandle, R.string.pc_view_delete_ip, true, new Runnable() {
                 @Override
                 public void run() {
@@ -1888,6 +1942,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         }
         addresses.addAll(details.manualAddresses);
 
+        // Through an EasyTier network: its own card, shown even while the network is stopped
+        // (tapping it starts the network).
+        ComputerDetails.AddressTuple easyTierAddress = com.limelight.heokami.easytier.EasyTierHosts.bindingAddress(details.uuid);
+        if (easyTierAddress != null) {
+            addresses.add(easyTierAddress);
+        }
+
         // Use a HashSet to ensure we only add unique addresses
         java.util.HashSet<ComputerDetails.AddressTuple> uniqueAddresses = new java.util.HashSet<>(addresses);
 
@@ -1895,7 +1956,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
         List<ComputerObject> computerObjects = new ArrayList<>();
         for (ComputerDetails.AddressTuple addr : uniqueAddresses) {
             // Only add if we're showing offline PCs or this specific address is reachable
-            if (prefs.showOfflinePcs || details.reachableAddresses.contains(addr)) {
+            if (prefs.showOfflinePcs || details.reachableAddresses.contains(addr) || addr.equals(easyTierAddress)) {
                 ComputerObject computer = new ComputerObject(details, addr);
                 pcGridAdapter.addComputer(computer);
                 computerObjects.add(computer);
@@ -1968,17 +2029,7 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             @Override
             public void onItemClick(AdapterView<?> arg0, View arg1, int pos,
                                     long id) {
-                ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
-                if (computer.details.state == ComputerDetails.State.OFFLINE ||
-                    (computer.details.state == ComputerDetails.State.UNKNOWN && computer.address == null)) {
-                    // Open the context menu if a PC is offline or refreshing (and we have no address to try)
-                    openContextMenu(arg1);
-                } else if (computer.details.pairState != PairState.PAIRED) {
-                    // Pair an unpaired machine by default
-                    doPair(computer);
-                } else {
-                    doAppList(computer, false, false);
-                }
+                handleComputerClick(arg1, (ComputerObject) pcGridAdapter.getItem(pos));
             }
         });
         listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {

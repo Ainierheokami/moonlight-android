@@ -207,6 +207,7 @@
     <string name="summary_automatic_reconnect_enabled">连接暂时失败时重试当前选定地址，绝不自动使用其他地址</string>
     <string name="automatic_reconnect_status">连接已中断，正在重连（%1$d/%2$d）…</string>
     <string name="automatic_reconnect_cancel">取消重连</string>
+    <string name="conn_cancel">取消连接</string>
     <string name="title_background_reconnect_timeout">后台重连超时时间</string>
     <string name="summary_background_reconnect_timeout">在后台（保持串流或等待重连）最长多久，超过就断开（0 = 不限）</string>
     <string name="suffix_background_reconnect_timeout_minutes">分钟</string>
@@ -335,7 +336,7 @@
     <string name="title_checkbox_center_video">将画面全屏居中显示(忽略挖孔屏)</string>
     <string name="title_edittext_simple_perf_overlay">编辑精简性能显示模板</string>
     <string name="summary_edittext_simple_perf_overlay">点击编辑精简性能模板</string>
-    <string name="default_template_simple_perf_overlay">\@data13 @data2 FPS:@data1 编码/解码:@data4 延迟:@data3 丢包:@data5 流量:@data11</string>
+    <string name="default_template_simple_perf_overlay">\@data13 @data2 FPS:@data1 编码/解码:@data4 延迟:@data3 丢包:@data5 流量:@data11{et: ET:@data14 @data15}</string>
     <string name="game_menu_disconnect">断开连接</string>
     <string name="game_menu_change_touch">触摸模式</string>
     <string name="game_menu_toggle_perf_overlay">切换性能叠加层</string>
@@ -412,7 +413,7 @@
     <string name="virtual_keyboard_menu_opacity_hint">透明度</string>
     <string name="virtual_keyboard_menu_pressed_color_hint">按下时颜色</string>
     <string name="virtual_keyboard_menu_normal_color_hint">按钮常态颜色</string>
-    <string name="instruction_text_simple_perf_overlay">默认模板：\n%s\n---------\n简单说明：\nFPS @data1\n解码算法 @data2\n平均连接延迟 @data3\n处理延迟 平均编码/平均解码 @data4\n丢包 @data5\n视频下载速度 @data6（实际）\n视频上传速度 @data7（并无作用) \n音频下载速度 @data8（预计）\n音频上传速度 @data9（预计）\n总速度 @data10（预计）\n实际下载速度 @data11\n实际上传速度 @data12\n分辨率 @data13</string>
+    <string name="instruction_text_simple_perf_overlay">默认模板：\n%s\n---------\n简单说明：\nFPS @data1\n解码算法 @data2\n平均连接延迟 @data3\n处理延迟 平均编码/平均解码 @data4\n丢包 @data5\n视频下载速度 @data6（实际）\n视频上传速度 @data7（并无作用) \n音频下载速度 @data8（预计）\n音频上传速度 @data9（预计）\n总速度 @data10（预计）\n实际下载速度 @data11\n实际上传速度 @data12\n分辨率 @data13\n---------\n通过 EasyTier 串流时：\n线路（直连/中继·隧道协议，如 直连·UDP）@data14\nEasyTier 延迟 @data15\n隧道下载速度 @data16\n隧道/串流数据比 @data17（含 FEC 等）\n隧道协议（UDP/TCP 等）@data18\n此时 @data11/@data12 为隧道实际收发速度\n---------\n可选内容（满足条件才显示）：\n{et:文字} 通过 EasyTier 串流时\n{!et:文字} 不通过 EasyTier 时\n{direct:文字} EasyTier 直连时\n{relay:文字} EasyTier 中继时\n文字里可以放占位符，例如 {et: 线路:@data14 隧道:@data16}</string>
     <string name="edit_button">编辑</string>
     <string name="del_button">删除</string>
     <string name="macro_editor_add_button">添加操作</string>
@@ -802,6 +803,9 @@
     <string name="display_physical_primary">物理主屏幕</string>
     <string name="display_custom">自定义显示器</string>
     <string name="display_current_status">当前串流：%1$s\n设备 ID：%2$s</string>
+    <string name="display_streaming_now">正在串流</string>
+    <string name="display_list_heading">全部显示器</string>
+    <string name="display_current_badge">当前</string>
     <string name="display_switch_title">切换显示器</string>
     <string name="display_switching_to">正在切换到: %1$s，请稍候...</string>
     <string name="display_already_selected">当前已经是这个显示器</string>
@@ -1035,6 +1039,13 @@
     <string name="file_transfer_card_cancel">取消传输</string>
     <string name="file_transfer_card_save_failed">保存失败</string>
     <string name="file_transfer_card_saved_in">已存到「%1$s」</string>
+    <string name="file_transfer_open">打开</string>
+    <string name="file_transfer_open_with">打开方式</string>
+    <string name="file_transfer_share">分享</string>
+    <string name="file_transfer_share_all">全部分享</string>
+    <string name="file_transfer_open_folder">打开文件夹</string>
+    <string name="file_transfer_no_app">没有能打开它的应用</string>
+    <string name="file_transfer_demo_action">演示：没有真的保存文件</string>
     <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
 
     <!-- Background playback -->
@@ -1050,4 +1061,5 @@
     <string name="file_transfer_image_sent">图片已放到主机剪贴板，直接粘贴即可</string>
     <string name="game_menu_floating_mouse">悬浮鼠标</string>
     <string name="floating_mouse_hint">单指移动 · 轻点左键 · 双指轻点右键 · 双指滑动滚动 · 轻点后按住拖动</string>
+    <string name="clipboard_paste_empty">剪贴板里没有文本</string>
 </resources>

@@ -56,3 +56,8 @@ app/.externalNativeBuild/
 
 # Obsolete build counter (version now uses a timestamp)
 build-seq.properties
+
+# Rust build output (native/easytier-bridge)
+native/*/target/
+# EasyTier source checked out by native/easytier-bridge/build.sh
+native/*/vendor/

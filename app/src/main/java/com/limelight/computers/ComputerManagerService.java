@@ -668,6 +668,8 @@ public class ComputerManagerService extends Service {
 
         pollTuples.add(new ParallelPollTuple(details.remoteAddress, details));
         pollTuples.add(new ParallelPollTuple(details.ipv6Address, details));
+        // Through an EasyTier network (its loopback forward), only while that network runs.
+        pollTuples.add(new ParallelPollTuple(com.limelight.heokami.easytier.EasyTierHosts.pollAddress(details.uuid), details));
 
         // Start all polling threads
         for (ParallelPollTuple tuple : pollTuples) {

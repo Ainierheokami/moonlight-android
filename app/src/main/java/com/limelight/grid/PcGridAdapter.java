@@ -165,7 +165,8 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
         txtView.setText(obj.details.name);
         if (addressText != null) {
-            addressText.setText(obj.address != null ? obj.address.address : "");
+            String easyTierLabel = com.limelight.heokami.easytier.EasyTierHosts.cardLabel(parentView.getContext(), obj.address);
+            addressText.setText(easyTierLabel != null ? easyTierLabel : obj.address != null ? obj.address.address : "");
         }
 
         // 处理配对状态显示

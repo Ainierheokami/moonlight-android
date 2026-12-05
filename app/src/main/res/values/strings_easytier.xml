@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- EasyTier networks (no VPN) -->
+<resources>
+    <string name="easytier_title">EasyTier networks</string>
+    <string name="easytier_subtitle">For Moonlight only, the system VPN stays free</string>
+    <string name="easytier_settings_summary">Stream from anywhere through EasyTier without using the system VPN</string>
+    <string name="easytier_new_network">New network</string>
+    <string name="easytier_new_network_title">New network</string>
+    <string name="easytier_network_subtitle">EasyTier network</string>
+
+    <string name="easytier_empty_title">No networks yet</string>
+    <string name="easytier_empty_text">Enter an EasyTier network name, secret and peers, and Moonlight can reach hosts anywhere through it. The system VPN is not used, so other VPN apps keep working.</string>
+    <string name="easytier_section_networks">Networks</string>
+    <string name="easytier_section_how">How to use</string>
+    <string name="easytier_how_text">1. Add a network with the same name and secret as the host\'s EasyTier.\n2. Long-press a host in the host list → \"EasyTier connection\", choose the network and enter the host\'s virtual IP. Or add a new host through a network below.\n3. The host list gets an \"EasyTier\" card; tapping it starts the network when it is off.</string>
+    <string name="easytier_add_host">Add a host through EasyTier</string>
+    <string name="easytier_network_id_line">Network %1$s</string>
+    <string name="easytier_mode_auto_start">Starts with Moonlight</string>
+    <string name="easytier_mode_on_demand">Starts when you open a host</string>
+    <string name="easytier_mode_on_demand_running">Started for a stream; stops after it</string>
+    <plurals name="easytier_bound_hosts">
+        <item quantity="one">%d host</item>
+        <item quantity="other">%d hosts</item>
+    </plurals>
+
+    <string name="easytier_status_stopped">Not running</string>
+    <string name="easytier_status_starting">Starting…</string>
+    <string name="easytier_status_joining">Joining the network…</string>
+    <string name="easytier_status_failed">Failed to start: %1$s</string>
+    <plurals name="easytier_status_connected">
+        <item quantity="one">Connected · this device %1$s · %2$d node</item>
+        <item quantity="other">Connected · this device %1$s · %2$d nodes</item>
+    </plurals>
+
+    <string name="easytier_section_status">Status</string>
+    <string name="easytier_nodes">Nodes in the network</string>
+    <string name="easytier_node_unnamed">Unnamed node</string>
+    <string name="easytier_node_no_ip">No virtual IP</string>
+    <string name="easytier_node_direct">Direct</string>
+    <string name="easytier_node_relay">Relayed (%1$d hops)</string>
+    <string name="easytier_node_latency">%1$d ms</string>
+    <string name="easytier_start">Start</string>
+    <string name="easytier_stop">Stop</string>
+
+    <string name="easytier_section_network">Network</string>
+    <string name="easytier_field_network_name">Network name</string>
+    <string name="easytier_hint_network_name">Same as on the host</string>
+    <string name="easytier_field_network_secret">Network secret</string>
+    <string name="easytier_hint_network_secret">Same as on the host</string>
+    <string name="easytier_show_secret">Show secret</string>
+    <string name="easytier_field_peers">Peers</string>
+    <string name="easytier_hint_peers">tcp://example.com:11010</string>
+    <string name="easytier_helper_peers">One per line, e.g. a public node or your own server: tcp://, udp://, ws://, wss://, quic://</string>
+    <string name="easytier_field_display_name">Display name (optional)</string>
+    <string name="easytier_hint_display_name">The network name when empty</string>
+
+    <string name="easytier_section_address">This device</string>
+    <string name="easytier_dhcp">Assign the virtual IP automatically</string>
+    <string name="easytier_dhcp_summary">The network picks a free address</string>
+    <string name="easytier_field_ipv4">Fixed virtual IP</string>
+    <string name="easytier_hint_ipv4">10.126.126.5/24</string>
+
+    <string name="easytier_section_connection">Connection</string>
+    <string name="easytier_allow_relay">Allow relays</string>
+    <string name="easytier_allow_relay_summary">Go through other nodes when no direct path works. Off: direct only, or no connection</string>
+    <string name="easytier_latency_first">Lowest latency first</string>
+    <string name="easytier_latency_first_summary">Prefer the fastest path over the fewest hops</string>
+    <string name="easytier_auto_start">Start with Moonlight</string>
+    <string name="easytier_auto_start_summary">Off: starts when you open one of its hosts</string>
+    <string name="easytier_stop_after_stream">Stop after the stream</string>
+    <string name="easytier_stop_after_stream_summary">Only when it was started for a host, to save battery</string>
+
+    <string name="easytier_section_hosts">Hosts reached through this network</string>
+    <string name="easytier_no_hosts">No hosts yet</string>
+    <string name="easytier_host_line_online">%1$s:%2$d · online</string>
+    <string name="easytier_host_line_offline">%1$s:%2$d · not in the network</string>
+    <string name="easytier_add_host_here">Add a new host through this network</string>
+    <string name="easytier_bind_existing_hint">A host already in the list: long-press it there → \"EasyTier connection\"</string>
+
+    <string name="easytier_save">Save</string>
+    <string name="easytier_saved">Saved</string>
+    <string name="easytier_delete_network">Delete network</string>
+    <string name="easytier_delete_title">Delete \"%1$s\"?</string>
+    <plurals name="easytier_delete_message">
+        <item quantity="one">The network stops and %d host loses its EasyTier connection. The host itself stays.</item>
+        <item quantity="other">The network stops and %d hosts lose their EasyTier connection. The hosts themselves stay.</item>
+    </plurals>
+    <string name="easytier_unsaved_title">Discard your changes?</string>
+    <string name="easytier_unsaved_message">They are not kept when you leave.</string>
+    <string name="easytier_unsaved_discard">Discard</string>
+    <string name="easytier_unsaved_keep">Keep editing</string>
+
+    <string name="easytier_error_network_name">Enter the network name</string>
+    <string name="easytier_error_no_peers">Enter at least one peer</string>
+    <string name="easytier_error_peer_format">Use protocol://address:port, one per line</string>
+    <string name="easytier_error_ipv4">Enter an IPv4 address, e.g. 10.126.126.5/24</string>
+    <string name="easytier_error_config_title">EasyTier does not accept this config</string>
+    <string name="easytier_error_no_library">EasyTier is not available on this device (arm64 devices only for now)</string>
+    <string name="easytier_error_network_missing">The EasyTier network of this host was deleted</string>
+    <string name="easytier_error_stopped">The EasyTier network stopped</string>
+    <string name="easytier_error_start_failed">EasyTier failed to start: %1$s</string>
+    <string name="easytier_error_host_not_found">%1$s is not in \"%2$s\". Check that EasyTier runs on the host and that the virtual IP is right.</string>
+    <string name="easytier_error_host_no_moonlight">%1$s is in the network, but its Sunshine (port %2$d) does not answer. Check that Sunshine runs and the port matches.</string>
+    <string name="easytier_error_choose_network">Choose a network first</string>
+    <string name="easytier_error_host_ip">Enter the host\'s virtual IPv4, e.g. 10.126.126.2</string>
+    <string name="easytier_error_port">Invalid port</string>
+    <string name="easytier_error_too_many_hosts">Too many hosts are bound</string>
+
+    <string name="easytier_connecting_title">EasyTier: %1$s</string>
+    <string name="easytier_connecting_network">Joining the network…</string>
+    <string name="easytier_connecting_host">Looking for the host %1$s…</string>
+    <string name="easytier_connecting_moonlight">Found the host, connecting to Sunshine…</string>
+
+    <string name="easytier_host_menu">EasyTier connection</string>
+    <string name="easytier_host_title">EasyTier connection</string>
+    <string name="easytier_host_intro">Choose the EasyTier network this host is in and its virtual IP there. The host list gets an \"EasyTier\" card; the host\'s other addresses keep working.</string>
+    <string name="easytier_add_host_title">Add a host through EasyTier</string>
+    <string name="easytier_add_host_subtitle">For a host only reachable through EasyTier</string>
+    <string name="easytier_add_host_intro">Choose the network and enter the host\'s virtual IP. The network starts, and once the host is found it is added to the host list: tap it there to pair.</string>
+    <string name="easytier_section_choose_network">Network</string>
+    <string name="easytier_no_networks">No EasyTier networks yet</string>
+    <string name="easytier_section_host_address">Host</string>
+    <string name="easytier_field_host_ip">Host\'s virtual IP</string>
+    <string name="easytier_hint_host_ip">10.126.126.2</string>
+    <string name="easytier_helper_host_ip">The host\'s IPv4 in EasyTier, shown by EasyTier on the host, or pick it from the nodes below</string>
+    <string name="easytier_nodes_need_running">Start the network to pick from the online nodes</string>
+    <string name="easytier_start_to_list">Start network</string>
+    <string name="easytier_nodes_waiting">Waiting for nodes…</string>
+    <string name="easytier_nodes_pick">Online nodes (tap to use)</string>
+    <string name="easytier_field_http_port">Sunshine port</string>
+    <string name="easytier_helper_http_port">The host\'s Sunshine base port, 47989 unless changed</string>
+    <string name="easytier_add_host_button">Find and add</string>
+    <string name="easytier_add_host_failed">Could not add the host</string>
+    <string name="easytier_host_added">Added %1$s. Tap it in the host list to pair</string>
+    <string name="easytier_host_saved">Saved. The host list now has an EasyTier card</string>
+    <string name="easytier_unbind">Remove EasyTier connection</string>
+    <string name="easytier_unbind_message">The EasyTier card of %1$s goes away; the host and its other addresses stay.</string>
+    <string name="easytier_card_label">EasyTier · %1$s</string>
+
+    <string name="easytier_notification_channel">EasyTier networks</string>
+    <plurals name="easytier_notification_title">
+        <item quantity="one">EasyTier: %d network running</item>
+        <item quantity="other">EasyTier: %d networks running</item>
+    </plurals>
+    <string name="easytier_stop_all">Stop all</string>
+    <!-- Stream status bar -->
+    <string name="easytier_overlay_prefix">EasyTier: </string>
+    <string name="easytier_route_direct">Direct %1$s</string>
+    <string name="easytier_route_relay">Relayed (via %1$s)</string>
+    <string name="easytier_route_unreachable">Host not found</string>
+    <string name="easytier_overlay_loss">loss %1$.1f%%</string>
+    <string name="easytier_route_short_direct">Direct</string>
+    <string name="easytier_route_short_relay">Relay</string>
+    <string name="easytier_route_short_unreachable">Lost</string>
+    <string name="easytier_switched_direct">EasyTier switched to direct %1$s</string>
+    <string name="easytier_switched_relay">EasyTier switched to a relay (via %1$s)</string>
+    <string name="easytier_switched_unreachable">EasyTier lost the host for now</string>
+    <string name="easytier_relay_bitrate_hint">Relayed through EasyTier and dropping frames: consider a lower bitrate in the settings</string>
+    <!-- Freeze diagnostics -->
+    <string name="easytier_section_diagnostics">Freeze diagnostics</string>
+    <string name="easytier_diag_none">When the picture freezes for over 1.5 s in a stream through EasyTier, the network around it is recorded. Nothing recorded yet.</string>
+    <plurals name="easytier_diag_count">
+        <item quantity="one">%d freeze recorded (up to 10 are kept), ready to share for a diagnosis.</item>
+        <item quantity="other">%d freezes recorded (up to 10 are kept), ready to share for a diagnosis.</item>
+    </plurals>
+    <string name="easytier_diag_share">Share freeze reports</string>
+    <string name="easytier_diag_clear">Clear reports</string>
+    <!-- Waiting for EasyTier before a reconnect -->
+    <string name="easytier_reconnect_waiting">Waiting for EasyTier \"%1$s\" to reconnect…</string>
+    <string name="easytier_reconnect_restarting">EasyTier \"%1$s\" is slow to come back, restarting it…</string>
+</resources>

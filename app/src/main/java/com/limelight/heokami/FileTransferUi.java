@@ -17,6 +17,7 @@ import com.limelight.R;
 import com.limelight.nvstream.filetransfer.FileEntry;
 import com.limelight.nvstream.filetransfer.FileOffer;
 import com.limelight.nvstream.filetransfer.FileTransferManager;
+import com.limelight.nvstream.filetransfer.HostFileSaver;
 import com.limelight.utils.AppToast;
 import com.limelight.utils.OverlayAlertDialog;
 
@@ -248,15 +249,41 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     }
 
     @Override
-    public void onSaveFinished(int files, Throwable error, boolean cancelled) {
+    public void onSaveFinished(HostFileSaver.SaveResult result, Throwable error, boolean cancelled) {
         if (cancelled) {
             card.finish(false, game.getString(R.string.file_transfer_save_cancelled), null);
-        } else if (error != null) {
-            card.finish(false, game.getString(R.string.file_transfer_card_save_failed), message(error));
+        } else if (error != null || result == null) {
+            card.finish(false, game.getString(R.string.file_transfer_card_save_failed),
+                    error != null ? message(error) : null);
         } else {
-            card.finish(true, game.getString(R.string.file_transfer_saved, files),
-                    saveFolderName != null ? game.getString(R.string.file_transfer_card_saved_in, saveFolderName) : null);
+            card.finish(true, game.getString(R.string.file_transfer_saved, result.getFiles().size()),
+                    saveFolderName != null ? game.getString(R.string.file_transfer_card_saved_in, saveFolderName) : null,
+                    savedActions(result));
         }
+    }
+
+    /**
+     * What to do with what was just saved: one file opens or is shared; several are shared together, or
+     * their folder opened.
+     */
+    private List<FileTransferProgressCard.Action> savedActions(HostFileSaver.SaveResult result) {
+        List<FileTransferProgressCard.Action> actions = new ArrayList<>();
+        final List<HostFileSaver.SavedFile> files = result.getFiles();
+        if (files.size() == 1 && result.getTopFolders().isEmpty()) {
+            actions.add(new FileTransferProgressCard.Action(game.getString(R.string.file_transfer_open), true,
+                    () -> ReceivedFiles.open(game, files.get(0))));
+            actions.add(new FileTransferProgressCard.Action(game.getString(R.string.file_transfer_share), false,
+                    () -> ReceivedFiles.share(game, files)));
+        } else {
+            actions.add(new FileTransferProgressCard.Action(game.getString(R.string.file_transfer_open_folder), true,
+                    () -> ReceivedFiles.openFolder(game, result.getTree())));
+            if (!files.isEmpty()) {
+                actions.add(new FileTransferProgressCard.Action(
+                        game.getString(files.size() == 1 ? R.string.file_transfer_share : R.string.file_transfer_share_all), false,
+                        () -> ReceivedFiles.share(game, files)));
+            }
+        }
+        return actions;
     }
 
     @Override
@@ -320,10 +347,17 @@ public final class FileTransferUi implements FileTransferManager.Listener {
                     index++;
                 }
                 if (loaded >= total) {
+                    List<FileTransferProgressCard.Action> actions = new ArrayList<>();
+                    if (direction == FileTransferProgressCard.Direction.RECEIVE) {
+                        // The buttons a real save gets, here only to see them: nothing was written.
+                        Runnable demo = () -> toast(game.getString(R.string.file_transfer_demo_action), false);
+                        actions.add(new FileTransferProgressCard.Action(game.getString(R.string.file_transfer_open_folder), true, demo));
+                        actions.add(new FileTransferProgressCard.Action(game.getString(R.string.file_transfer_share_all), false, demo));
+                    }
                     card.finish(true, direction == FileTransferProgressCard.Direction.RECEIVE
                                     ? game.getString(R.string.file_transfer_saved, names.length)
                                     : game.getString(R.string.file_transfer_host_pasted),
-                            Formatter.formatShortFileSize(game, total));
+                            Formatter.formatShortFileSize(game, total), actions);
                     return;
                 }
                 card.update(loaded, total, direction == FileTransferProgressCard.Direction.RECEIVE ? index : -1,
