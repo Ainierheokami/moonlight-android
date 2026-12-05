@@ -96,7 +96,7 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/easytier-target"
-          native/easytier-bridge/build.sh arm64-v8a
+          bash native/easytier-bridge/build.sh arm64-v8a
           tar -czf "$RUNNER_TEMP/easytier/easytier-jniLibs.tar.gz" -C app/src/main/jniLibs .
 
       - name: Publish EasyTier library
