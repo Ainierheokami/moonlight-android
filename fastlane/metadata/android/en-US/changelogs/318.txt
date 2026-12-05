@@ -1,0 +1,10 @@
+- EasyTier networking without the system VPN: EasyTier is built in. Add a network and bind a computer to its virtual IP; Moonlight connects through a local forward, so other VPN apps on the phone keep working. Hosts run the official EasyTier. UDP links are preferred; after an interruption the stream waits for the host to be back in the network and reconnects; the performance overlay can show the link and tunnel protocol (e.g. "Direct·UDP")
+- Display switching: a scrollable list with the display being streamed on top; the current display is marked correctly when streaming a secondary one, and each display has its own DPI button
+- DPI: set per display and saved per host, following the streamed display; a display is never picked silently
+- Clipboard: copy files with the host through clipboard sync; send a phone image to the host clipboard; "Send clipboard" in the menu pastes the phone clipboard on the host, including text copied before connecting
+- Background: the stream can stay connected in the background or with the screen off, with a notification; a stream dropped while locked or in another app reconnects when you come back
+- Idle disconnect: disconnect the stream after a period without input
+- A floating mouse in the game menu; stream enhance, settings and display switching share one host display selection
+- Black, white and grey UI; file transfers show a progress capsule
+- Touch: two-finger tap right-clicks in mouse mode (long-press right click optional); a held floating-keyboard key is no longer released by another finger and no longer blocks stream touches; one touch test on the real stream screen
+- Audio: the buffer grows on underruns instead of crackling
