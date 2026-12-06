@@ -1,0 +1,6 @@
+- EasyTier: after the phone's network comes back, the host can reach the phone again (it could stay "connected" with no way back)
+- New EasyTier options: under "Lowest latency first", "Host side by latency too" moves both sides to the relay when the direct path is much slower, so the video from the host takes the fast path too; "Relay only" never connects directly
+- EasyTier nodes: a direct path slower than the relay shows both latencies, with a hint when it may go through a proxy or VPN
+- The EasyTier network secret is masked again
+- Reconnect: when the host does not answer on its address (e.g. after moving from Wi-Fi to mobile data), its other addresses are tried at once and the first to answer is used
+- Clipboard: reading the phone clipboard at stream start is retried; "Send clipboard" waits for the text to arrive (by latency and length) before pasting, with a notice when that takes a while
