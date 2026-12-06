@@ -62,7 +62,13 @@
     <string name="easytier_allow_relay">允许中继</string>
     <string name="easytier_allow_relay_summary">打不通直连时经由其他节点转发。关闭后只走直连，连不上就失败</string>
     <string name="easytier_latency_first">延迟优先</string>
-    <string name="easytier_latency_first_summary">选延迟最低的路径，而不是跳数最少的</string>
+    <string name="easytier_latency_first_summary">本机发出的数据走延迟最低的路径，而不是跳数最少的（EasyTier 的 latency_first）。主机发回的视频仍由主机自己选路。串流时直连被视频占满、延迟升高，可能被中继比下去</string>
+    <string name="easytier_relay_slow_direct">主机回程也按延迟</string>
+    <string name="easytier_relay_slow_direct_summary">直连明显比中继慢（慢一倍且多 50 ms，持续 10 秒）时断开它，并在 5～30 分钟内拒绝和该节点直连，让主机发回的视频也走中继。需要开启延迟优先和允许中继</string>
+    <string name="easytier_relay_only">仅中继</string>
+    <string name="easytier_relay_only_summary">不建立直连，所有数据经服务器转发。适合直连总是很差的网络，会占用服务器带宽</string>
+    <string name="easytier_node_direct_vs_relay">直连 · %1$d ms（中继 %2$d ms）</string>
+    <string name="easytier_node_direct_slow_hint">直连比中继慢很多，可能经过了代理或 VPN。开启“延迟优先”和“主机回程也按延迟”可让双方都改走中继</string>
     <string name="easytier_auto_start">打开 Moonlight 时启动</string>
     <string name="easytier_auto_start_summary">关闭时，点这个网络的主机才自动启动</string>
     <string name="easytier_stop_after_stream">串流结束后自动断开</string>

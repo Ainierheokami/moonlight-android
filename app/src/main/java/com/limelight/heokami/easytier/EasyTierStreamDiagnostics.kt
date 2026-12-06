@@ -181,6 +181,7 @@ object EasyTierStreamDiagnostics {
             route.latencyMs?.let { sb.append(" lat=").append(it).append("ms") }
             route.lossRate?.let { sb.append(" loss=").append(String.format(Locale.ROOT, "%.3f", it)) }
             route.nextHop?.let { sb.append(" hop=").append(it) }
+            route.sendKind?.let { sb.append(" send=").append(it) }
         }
         EasyTierStreamMonitor.currentTraffic()?.let {
             sb.append(" tunnel_rx=").append(it.rxBytesPerSecond / 1024).append("KB/s")

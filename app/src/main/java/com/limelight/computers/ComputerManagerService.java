@@ -594,12 +594,36 @@ public class ComputerManagerService extends Service {
                 return null;
             }
 
+            noteEasyTierPoll(address, null);
             return newDetails;
         } catch (XmlPullParserException e) {
             LimeLog.warning(e);
             return null;
         } catch (IOException e) {
+            noteEasyTierPoll(address, e);
             return null;
+        }
+    }
+
+    // Why polling an EasyTier address last failed, per address: logged when it changes, as other
+    // addresses' failures are not (they are expected whenever the phone is away from them).
+    private final java.util.concurrent.ConcurrentHashMap<String, String> easyTierPollFailures =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    private void noteEasyTierPoll(ComputerDetails.AddressTuple address, IOException failure) {
+        if (!com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(address.address)) {
+            return;
+        }
+        String key = address.toString();
+        if (failure == null) {
+            if (easyTierPollFailures.remove(key) != null) {
+                LimeLog.info("EasyTier: polling " + key + " works again");
+            }
+            return;
+        }
+        String why = failure.getClass().getSimpleName() + (failure.getMessage() != null ? ": " + failure.getMessage() : "");
+        if (!why.equals(easyTierPollFailures.put(key, why))) {
+            LimeLog.warning("EasyTier: polling " + key + " failed: " + why);
         }
     }
 

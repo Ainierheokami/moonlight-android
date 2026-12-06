@@ -64,7 +64,13 @@
     <string name="easytier_allow_relay">Allow relays</string>
     <string name="easytier_allow_relay_summary">Go through other nodes when no direct path works. Off: direct only, or no connection</string>
     <string name="easytier_latency_first">Lowest latency first</string>
-    <string name="easytier_latency_first_summary">Prefer the fastest path over the fewest hops</string>
+    <string name="easytier_latency_first_summary">What this phone sends takes the fastest path instead of the fewest hops (EasyTier\'s latency_first). The host still picks its own path for the video. While streaming, a busy direct link can look slower than a relay and lose to it</string>
+    <string name="easytier_relay_slow_direct">Host side by latency too</string>
+    <string name="easytier_relay_slow_direct_summary">When a direct connection is much slower than the relay (twice as slow and 50 ms more, for 10 s), leave it and refuse direct connections with that node for 5 to 30 minutes, so the host sends the video through the relay as well. Needs lowest latency first and relays</string>
+    <string name="easytier_relay_only">Relay only</string>
+    <string name="easytier_relay_only_summary">Never connect directly: everything goes through the servers. For networks where direct paths are always bad; uses the servers\' bandwidth</string>
+    <string name="easytier_node_direct_vs_relay">Direct · %1$d ms (relay %2$d ms)</string>
+    <string name="easytier_node_direct_slow_hint">The direct path is much slower than the relay, possibly through a proxy or VPN. Lowest latency first with \"Host side by latency too\" moves both sides to the relay</string>
     <string name="easytier_auto_start">Start with Moonlight</string>
     <string name="easytier_auto_start_summary">Off: starts when you open one of its hosts</string>
     <string name="easytier_stop_after_stream">Stop after the stream</string>

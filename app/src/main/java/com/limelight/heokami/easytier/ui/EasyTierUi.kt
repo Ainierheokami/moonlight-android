@@ -172,8 +172,10 @@ internal class EasyTierUi(private val activity: Activity) {
                 gravity = Gravity.TOP or Gravity.START
                 isSingleLine = false
             } else {
-                this.inputType = inputType
+                // Single line first: setSingleLine replaces the transformation, so after the input
+                // type it would show a password field's text.
                 isSingleLine = true
+                this.inputType = inputType
             }
         }
         parent.addView(edit, LinearLayout.LayoutParams(

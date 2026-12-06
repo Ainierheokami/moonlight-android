@@ -23,7 +23,8 @@ object EasyTierToml {
         // whatever the protocol, and video over TCP turns a short loss into seconds of nothing
         // followed by a burst (one lost segment holds back everything after it). Without this a
         // host reached the phone over TCP (it tries its default protocol, tcp, first).
-        append("listeners = [\"udp://0.0.0.0:0\"]\n")
+        // Relay only: no listener for peers to connect to directly.
+        append(if (network.relayOnly) "listeners = []\n" else "listeners = [\"udp://0.0.0.0:0\"]\n")
 
         append("\n[network_identity]\n")
         value("network_name", network.networkName.trim())
@@ -45,8 +46,13 @@ object EasyTierToml {
         // is still used when UDP fails, and for the public servers configured as peers.
         append("default_protocol = \"udp\"\n")
         append("latency_first = ${network.latencyFirst}\n")
-        if (!network.allowRelay) {
+        if (network.relayOnly) {
+            append("disable_p2p = true\n")
+        } else if (!network.allowRelay) {
             append("p2p_only = true\n")
+        }
+        if (network.leavesSlowDirect) {
+            append("relay_slow_direct = true\n")
         }
     }
 

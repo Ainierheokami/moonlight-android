@@ -14,8 +14,20 @@ data class EasyTierPeer(
     val nextHopPeerId: Long,
     /** The same with latency-first routing, when the node computed it. */
     val nextHopLatencyFirst: Long?,
+    /** Latency of the fastest path, when it goes through another node (a relay beats the direct path). */
+    val relayLatencyMs: Int? = null,
 ) {
     val direct: Boolean get() = cost <= 1
+
+    /**
+     * A direct connection much slower than the relay, by the same rule as our EasyTier's
+     * relay_slow_direct: twice the relay's latency and 50 ms more.
+     */
+    val directMuchSlower: Boolean get() {
+        val direct = latencyMs ?: return false
+        val relay = relayLatencyMs ?: return false
+        return this.direct && direct >= relay * 2 && direct - relay >= 50
+    }
 }
 
 /** One connection of this node to a directly connected node. */
@@ -50,6 +62,21 @@ data class EasyTierStatus(
     fun connsTo(peerId: Long): List<EasyTierConn> =
         conns.filter { it.peerId == peerId && !it.closed }.sortedBy { it.latencyUs }
 
+    /**
+     * Whether this phone sends to [peer] directly: its next hop is the peer, or the peer is a
+     * direct neighbour with an open connection. [latencyFirst] is the network's routing setting.
+     */
+    fun sendsDirect(peer: EasyTierPeer, latencyFirst: Boolean): Boolean =
+        nextHopTo(peer, latencyFirst) == peer.peerId || (peer.direct && connsTo(peer.peerId).isNotEmpty())
+
+    /** The node this phone sends to first on the way to [peer], as EasyTier routes with [latencyFirst]. */
+    fun nextHopTo(peer: EasyTierPeer, latencyFirst: Boolean): Long =
+        (if (latencyFirst) peer.nextHopLatencyFirst else null) ?: peer.nextHopPeerId
+
+    /** The first node on this phone's way to [peer]: the peer itself when it sends directly. */
+    fun firstHopTo(peer: EasyTierPeer, latencyFirst: Boolean): Long =
+        if (sendsDirect(peer, latencyFirst)) peer.peerId else nextHopTo(peer, latencyFirst)
+
     /** Without the byte counters, which change on every read: what pages show. */
     fun withoutCounters(): EasyTierStatus = copy(conns = conns.map { it.copy(rxBytes = 0, txBytes = 0) }, events = emptyList())
 
@@ -70,6 +97,10 @@ data class EasyTierStatus(
                         nextHopPeerId = r.optLong("next_hop_peer_id", peerId),
                         nextHopLatencyFirst = if (r.isNull("next_hop_peer_id_latency_first")) null
                             else r.optLong("next_hop_peer_id_latency_first"),
+                        relayLatencyMs = r.takeIf {
+                            !it.isNull("next_hop_peer_id_latency_first") && !it.isNull("path_latency_latency_first") &&
+                                it.optLong("next_hop_peer_id_latency_first") != peerId
+                        }?.optInt("path_latency_latency_first"),
                     )
                 }
             }

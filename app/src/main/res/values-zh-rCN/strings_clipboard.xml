@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clipboard_paste_sending">正在发送到主机，约 %1$d 秒后自动粘贴…</string>
+</resources>

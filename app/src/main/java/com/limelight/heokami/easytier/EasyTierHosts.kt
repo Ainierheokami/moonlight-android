@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.limelight.LimeLog
 import com.limelight.R
+import com.limelight.heokami.reconnect.HostProbe
 import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.utils.AppExecutors
 import com.limelight.utils.AppToast
@@ -17,18 +18,25 @@ import java.util.concurrent.atomic.AtomicBoolean
  * host's virtual IP.
  */
 object EasyTierHosts {
-    private const val HOST_WAIT_MS = 30_000L
     private const val POLL_WAIT_MS = 12_000L
     /** Before a reconnect: how long to wait for the host to be back in the network. */
-    private const val RECONNECT_WAIT_MS = 60_000L
+    private const val RECONNECT_WAIT_MS = 90_000L
     /**
      * ...and after how long of that to restart the network instead of waiting on it. Late: EasyTier
      * usually finds the host again by itself within seconds to half a minute, and a restart costs
      * about a minute of one-way traffic (see EasyTierRuntime.HOST_LOST_RESTART_MS).
      */
     private const val RECONNECT_RESTART_AFTER_MS = 40_000L
-    /** After a restart, a moment for the instance to open its forwards again. */
-    private const val FORWARDS_SETTLE_MS = 1_000L
+    /**
+     * The host is in the routes, with a connection under them, and still does not answer: the
+     * host has no way back to this node (seen after the system froze Moonlight in the background
+     * for minutes, still failing two minutes after EasyTier reconnected). A new instance worked at
+     * once then, so restart after this long.
+     */
+    private const val SILENT_RESTART_AFTER_MS = 20_000L
+    private const val NOT_IN_ROUTES = "not in the routes"
+    /** The pause between two requests to the host. */
+    private const val PROBE_INTERVAL_MS = 500L
 
     /** Where a wait reports what it is doing (any thread). */
     fun interface StatusSink {
@@ -73,50 +81,107 @@ object EasyTierHosts {
         EasyTierStreamMonitor.start(activity, address)
     }
 
+    /** Whether the host answers through EasyTier at [address] right now, without waiting. */
+    @JvmStatic
+    fun answersNow(address: String?, hostUuid: String?): Boolean {
+        val binding = EasyTierStore.bindingForLoopback(address) ?: return false
+        return EasyTierRuntime.hostReachable(binding.networkId, binding.virtualIp) &&
+            HostProbe.answers(binding.loopback, binding.httpPort, hostUuid)
+    }
+
     /**
-     * Before a stream (re)connects to [address] (after the app was in the background or the screen
-     * was off, an automatic reconnect...): when its host is not back in the EasyTier network yet,
-     * wait for it, restarting the network when it takes long, then run [proceed] on the main thread.
-     * Connecting to the forward without the host only fails.
+     * Waits until the host answers through EasyTier at [address], starting the network when it is
+     * not running and restarting it when the host stays missing or silent. Blocks: off the main
+     * thread only. True once the host answered; false when [address] is not an EasyTier address,
+     * the wait timed out or [cancelled] said stop.
      *
-     * Returns false when there is nothing to wait for (not an EasyTier address, or the host is
-     * there): the caller connects now. [proceed] also runs when the wait times out, so the stream
-     * fails or retries the usual way; it does not run once [activity] is finishing.
+     * A route, or even a connection, is not proof: after this phone's connections dropped (the
+     * screen was off, Wi-Fi and mobile data switched, a VPN app reconnected), the host keeps
+     * answering over its old path for a while, and a stream started then only times out. So this
+     * asks the host itself, with a plain HTTP request through the forward. [status] is only told
+     * something when there is a wait to show.
      */
     @JvmStatic
-    fun awaitBeforeConnect(activity: Activity, address: String?, status: StatusSink, proceed: Runnable): Boolean {
+    fun waitUntilAnswers(context: Context, address: String?, hostUuid: String?, status: StatusSink, cancelled: () -> Boolean): Boolean {
         val binding = EasyTierStore.bindingForLoopback(address) ?: return false
         val network = EasyTierStore.network(binding.networkId) ?: return false
-        if (EasyTierRuntime.hostReachable(network.id, binding.virtualIp)) return false
 
-        LimeLog.info("EasyTier: ${binding.virtualIp} not in ${network.title} before connecting, waiting")
         val state = EasyTierRuntime.state(network.id)
         if (state == null || state.phase == EasyTierRuntime.Phase.FAILED) {
-            EasyTierRuntime.start(activity, network.id, onDemand = true)
+            EasyTierRuntime.start(context, network.id, onDemand = true)
         }
-        status.show(activity.getString(R.string.easytier_reconnect_waiting, network.title))
-        AppExecutors.execute {
-            val started = SystemClock.elapsedRealtime()
-            var restarted = false
-            while (!activity.isFinishing && SystemClock.elapsedRealtime() - started < RECONNECT_WAIT_MS) {
-                if (EasyTierRuntime.hostReachable(network.id, binding.virtualIp)) break
-                if (!restarted && SystemClock.elapsedRealtime() - started >= RECONNECT_RESTART_AFTER_MS) {
-                    restarted = true
-                    EasyTierRuntime.recover(activity, network.id, "${binding.virtualIp} not back before reconnecting")
-                    status.show(activity.getString(R.string.easytier_reconnect_restarting, network.title))
+        val started = SystemClock.elapsedRealtime()
+        var restarted = false
+        var told = false
+        var answered = false
+        var missingSince = -1L
+        var silentSince = -1L
+        var lastFailure: String? = null
+        while (!cancelled() && SystemClock.elapsedRealtime() - started < RECONNECT_WAIT_MS) {
+            val now = SystemClock.elapsedRealtime()
+            if (EasyTierRuntime.hostReachable(network.id, binding.virtualIp)) {
+                missingSince = -1L
+                val failure = HostProbe.failure(binding.loopback, binding.httpPort, hostUuid)
+                if (failure == null) {
+                    answered = true
+                    break
                 }
-                Thread.sleep(300)
+                if (failure != lastFailure) {
+                    lastFailure = failure
+                    LimeLog.info("EasyTier: ${binding.virtualIp} is in the routes (${EasyTierRuntime.routeTo(network.id, binding.virtualIp)}) " +
+                        "but ${binding.loopback}:${binding.httpPort} gives: $failure")
+                }
+                if (silentSince < 0) silentSince = now
+            } else {
+                silentSince = -1L
+                if (missingSince < 0) missingSince = now
+                if (lastFailure != NOT_IN_ROUTES) {
+                    lastFailure = NOT_IN_ROUTES
+                    LimeLog.info("EasyTier: ${binding.virtualIp} is not in the routes of ${network.title}")
+                }
             }
-            val found = EasyTierRuntime.hostReachable(network.id, binding.virtualIp)
-            LimeLog.info("EasyTier: ${binding.virtualIp} ${if (found) "back" else "still missing"} after " +
-                "${SystemClock.elapsedRealtime() - started}ms, connecting")
-            if (found && restarted) Thread.sleep(FORWARDS_SETTLE_MS)
-            activity.runOnUiThread {
-                if (!activity.isFinishing) proceed.run()
+            if (!told) {
+                told = true
+                LimeLog.info("EasyTier: ${binding.virtualIp} does not answer through ${network.title} yet, waiting")
+                status.show(context.getString(R.string.easytier_reconnect_waiting, network.title))
+            }
+            val restartWhy = when {
+                missingSince >= 0 && now - missingSince >= RECONNECT_RESTART_AFTER_MS ->
+                    "${binding.virtualIp} not back before reconnecting"
+                silentSince >= 0 && now - silentSince >= SILENT_RESTART_AFTER_MS ->
+                    "${binding.virtualIp} in the routes but not answering"
+                else -> null
+            }
+            if (!restarted && restartWhy != null) {
+                restarted = true
+                silentSince = -1L
+                EasyTierRuntime.recover(context, network.id, restartWhy)
+                status.show(context.getString(R.string.easytier_reconnect_restarting, network.title))
+            }
+            try {
+                Thread.sleep(PROBE_INTERVAL_MS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                break
             }
         }
-        return true
+        if (told) {
+            LimeLog.info("EasyTier: ${binding.virtualIp} ${if (answered) "answers" else "still does not answer"} after " +
+                "${SystemClock.elapsedRealtime() - started}ms")
+        }
+        return answered
     }
+
+    /** A network a wait started for a stream that then went another way: stop it again. */
+    @JvmStatic
+    fun releaseIfUnused(context: Context, address: String?) {
+        val binding = EasyTierStore.bindingForLoopback(address) ?: return
+        EasyTierRuntime.stopIfUnused(context, binding.networkId)
+    }
+
+    /** EasyTier's state for a diagnostics report; empty when no network was ever started. */
+    @JvmStatic
+    fun diagnostics(): String = if (EasyTierRuntime.activeIds().isEmpty()) "" else EasyTierRuntime.describe()
 
     /** The stream's connection stopped for a while (the app went to the background): no freeze to record. */
     @JvmStatic
@@ -187,7 +252,14 @@ object EasyTierHosts {
         return true
     }
 
-    /** Null when the host became reachable; otherwise why not. Runs off the main thread. */
+    /**
+     * Null when the host became reachable; otherwise why not. Runs off the main thread.
+     *
+     * Asks the host through the forward, as before a reconnect ([waitUntilAnswers]), rather than only
+     * waiting for Moonlight's polling: that way a host in the routes that does not answer is noticed
+     * and the network restarted (the host may still be sending to this phone's old path after a
+     * Wi-Fi / mobile data switch), and the log says what the requests got.
+     */
     private fun waitForHost(
         context: Context,
         network: EasyTierNetwork,
@@ -196,36 +268,33 @@ object EasyTierHosts {
         spinner: SpinnerDialog,
         cancelled: () -> Boolean,
     ): String? {
-        val deadline = System.currentTimeMillis() + HOST_WAIT_MS
-        var askedForHost = false
-        while (!cancelled()) {
-            val state = EasyTierRuntime.state(network.id)
-            when {
-                state == null -> return context.getString(R.string.easytier_error_stopped)
-                state.phase == EasyTierRuntime.Phase.FAILED ->
-                    return context.getString(R.string.easytier_error_start_failed, state.error ?: "")
-                EasyTierRuntime.hostReachable(network.id, binding.virtualIp) -> break
-                state.phase == EasyTierRuntime.Phase.RUNNING && !askedForHost -> {
-                    askedForHost = true
-                    spinner.setMessage(context.getString(R.string.easytier_connecting_host, binding.virtualIp))
-                }
-            }
-            if (System.currentTimeMillis() > deadline) {
-                return context.getString(R.string.easytier_error_host_not_found, binding.virtualIp, network.title)
-            }
-            Thread.sleep(300)
-        }
+        spinner.setMessage(context.getString(R.string.easytier_connecting_host, binding.virtualIp))
+        val answered = waitUntilAnswers(context, binding.loopback, binding.hostUuid,
+            StatusSink { spinner.setMessage(it) }, cancelled)
         if (cancelled()) return null
+        if (!answered) {
+            val state = EasyTierRuntime.state(network.id)
+            return when {
+                state == null -> context.getString(R.string.easytier_error_stopped)
+                state.phase == EasyTierRuntime.Phase.FAILED ->
+                    context.getString(R.string.easytier_error_start_failed, state.error ?: "")
+                !EasyTierRuntime.hostReachable(network.id, binding.virtualIp) ->
+                    context.getString(R.string.easytier_error_host_not_found, binding.virtualIp, network.title)
+                else -> context.getString(R.string.easytier_error_host_no_moonlight, binding.virtualIp, binding.httpPort)
+            }
+        }
 
-        // The host is in the network; wait for Moonlight's polling to reach it through the forward.
+        // The host answers through the forward; wait for Moonlight's own polling to reach it too.
         spinner.setMessage(context.getString(R.string.easytier_connecting_moonlight))
-        val pollDeadline = System.currentTimeMillis() + POLL_WAIT_MS
-        while (!cancelled() && System.currentTimeMillis() < pollDeadline) {
+        val pollDeadline = SystemClock.elapsedRealtime() + POLL_WAIT_MS
+        while (!cancelled() && SystemClock.elapsedRealtime() < pollDeadline) {
             if (check.isReachable()) return null
             Thread.sleep(300)
         }
         if (cancelled()) return null
-        LimeLog.warning("EasyTier: ${binding.virtualIp} is in ${network.title} but Moonlight could not reach it")
+        // The polling failures themselves are logged by the computer manager ("EasyTier: polling ...").
+        LimeLog.warning("EasyTier: ${binding.virtualIp} answers a plain request through ${network.title}, " +
+            "but Moonlight's polling did not reach it within ${POLL_WAIT_MS}ms")
         return context.getString(R.string.easytier_error_host_no_moonlight, binding.virtualIp, binding.httpPort)
     }
 }

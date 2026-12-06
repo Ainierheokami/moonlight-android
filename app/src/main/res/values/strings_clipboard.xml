@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="clipboard_paste_sending">Sending to the host, pasting in about %1$d s…</string>
+</resources>

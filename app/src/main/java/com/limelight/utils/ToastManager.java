@@ -265,6 +265,10 @@ public final class ToastManager implements OverlayManager.LifecycleListener {
                 .append('\n');
         diagnostics.append("android: ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n\n");
+        String easyTier = com.limelight.heokami.easytier.EasyTierHosts.diagnostics();
+        if (!easyTier.isEmpty()) {
+            diagnostics.append("EasyTier:\n").append(easyTier).append('\n');
+        }
         diagnostics.append("recent logs:\n").append(LimeLog.getRecentLogs());
         return diagnostics.toString();
     }

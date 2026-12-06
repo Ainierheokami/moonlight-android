@@ -31,7 +31,15 @@ object EasyTierStreamMonitor {
         val lossRate: Float?,
         /** The node traffic goes to first: changes when EasyTier switches path. */
         val nextHop: Long?,
+        /**
+         * How this phone sends to the host, when that differs from [kind]. [kind] follows the
+         * video, which the host routes by its own settings, so the two directions can differ.
+         */
+        val sendKind: Kind? = null,
     )
+
+    /** Below this a connection carries no video: EasyTier's own pings and route updates. */
+    private const val VIDEO_MIN_BYTES_PER_SECOND = 64 * 1024L
 
     private const val RELAY_LOSS_PERCENT = 5f
     private const val RELAY_LOSS_WINDOWS = 3
@@ -79,14 +87,37 @@ object EasyTierStreamMonitor {
             ?: return Route(Kind.UNREACHABLE, null, null, null, null, null)
         val host = status.peerWithIp(bound.virtualIp)
             ?: return Route(Kind.UNREACHABLE, null, null, null, null, null)
-        val nextHop = (if (network?.latencyFirst == true) host.nextHopLatencyFirst else null) ?: host.nextHopPeerId
-        val direct = nextHop == host.peerId || (host.direct && status.connsTo(host.peerId).isNotEmpty())
-        val firstHop = if (direct) host.peerId else nextHop
+        val latencyFirst = network?.latencyFirst == true
+        val sendDirect = status.sendsDirect(host, latencyFirst)
+        val sendKind = if (sendDirect) Kind.DIRECT else Kind.RELAY
+
+        // The connection the video arrives on: the host's choice of path, which is what the stream
+        // feels. Only while it carries the stream; otherwise this phone's own path is all there is.
+        val rxByConn = EasyTierRuntime.state(bound.networkId)?.traffic?.rxByConn.orEmpty()
+        val video = rxByConn.entries
+            .filter { it.value >= VIDEO_MIN_BYTES_PER_SECOND }
+            .maxByOrNull { it.value }
+            ?.let { entry -> status.conns.firstOrNull { it.connId == entry.key && !it.closed } }
+        if (video != null) {
+            val direct = video.peerId == host.peerId
+            val kind = if (direct) Kind.DIRECT else Kind.RELAY
+            return Route(
+                kind = kind,
+                via = if (direct) null else status.peerWithId(video.peerId)?.hostname?.ifBlank { null } ?: video.remoteAddr,
+                tunnel = video.tunnelType.ifBlank { null },
+                latencyMs = if (direct && video.latencyUs > 0) ((video.latencyUs + 500) / 1000).toInt() else host.latencyMs,
+                lossRate = video.lossRate,
+                nextHop = video.peerId,
+                sendKind = sendKind.takeIf { it != kind },
+            )
+        }
+
+        val firstHop = status.firstHopTo(host, latencyFirst)
         val conn = status.connsTo(firstHop).firstOrNull()
-        val latency = if (direct && conn != null && conn.latencyUs > 0) ((conn.latencyUs + 500) / 1000).toInt() else host.latencyMs
-        val via = if (direct) null else status.peerWithId(nextHop)?.hostname?.ifBlank { null } ?: conn?.remoteAddr
+        val latency = if (sendDirect && conn != null && conn.latencyUs > 0) ((conn.latencyUs + 500) / 1000).toInt() else host.latencyMs
+        val via = if (sendDirect) null else status.peerWithId(firstHop)?.hostname?.ifBlank { null } ?: conn?.remoteAddr
         return Route(
-            kind = if (direct) Kind.DIRECT else Kind.RELAY,
+            kind = sendKind,
             via = via,
             tunnel = conn?.tunnelType?.ifBlank { null },
             latencyMs = latency,

@@ -29,7 +29,9 @@ is not a verbatim copy of the upstream implementation.
 - Built into `libheokami_easytier.so` by `native/easytier-bridge/build.sh`
 - Source used: our fork https://github.com/Ainierheokami/EasyTier, branch
   `heokami/v2.6.4` = upstream tag `v2.6.4` plus our changes as separate commits
-  (larger smoltcp UDP buffers for port forwarding without TUN). The exact commit
+  (larger smoltcp UDP buffers for port forwarding without TUN; our peer info sent
+  again when a direct peer is added, so other nodes relearn us after an outage;
+  an option to leave direct connections much slower than the relay). The exact commit
   is `EASYTIER_COMMIT` in `build.sh`.
 - The JNI bridge in `native/easytier-bridge` is LGPL-3.0-only. Together with the
   fork's source and `build.sh`, it is everything needed to rebuild the library

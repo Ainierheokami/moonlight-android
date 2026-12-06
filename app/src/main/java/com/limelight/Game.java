@@ -185,6 +185,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private ClipboardSyncManager clipboardSyncManager;
     /** What the last clipboard sync of this stream sent to (or got from) the host. */
     private long clipboardFingerprint;
+    private long clipboardStamp = ClipboardSyncManager.NO_STAMP;
     private com.limelight.nvstream.filetransfer.FileTransferManager fileTransferManager;
     private final com.limelight.heokami.FileTransferUi fileTransferUi = new com.limelight.heokami.FileTransferUi(this);
     private AndroidAudioRenderer audioRenderer;
@@ -241,8 +242,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean onscreenControlsHiddenByStop;
     // The EasyTier loopback address this stream uses, reported to EasyTier when the stream ends.
     private String easyTierStreamAddress;
-    // startConnection() already waited for the EasyTier host: connect now.
-    private boolean easyTierWaitDone;
+    // startConnection() already found where the host answers: connect now.
+    private boolean reconnectRouteChecked;
+    // The search for where the host answers before a reconnect, while it runs.
+    private com.limelight.heokami.reconnect.ReconnectRoute.Handle reconnectRouteCheck;
     private final Runnable keepAliveTimeoutRunnable = () -> {
         // In the background longer than the timeout from Settings: end the stream, as returning after the
         // timeout did before.
@@ -1604,6 +1607,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         unregisterGameMenuBackCallback();
         cancelAutomaticReconnect(true);
+        cancelReconnectRouteCheck();
         stopClipboardSync();
         stopKeepAliveService();
         super.onDestroy();
@@ -1720,6 +1724,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
         cancelAutomaticReconnect(true);
+        if (cancelReconnectRouteCheck() && !isFinishing()) {
+            // Looking for the host while the window goes away: look again when it is back, rather
+            // than connect in the background.
+            connecting = false;
+            reconnectWhenSurfaceReady = true;
+        }
         if (streamRotationListener != null) {
             streamRotationListener.disable();
         }
@@ -3444,8 +3454,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 return false;
             }
 
-            maxAttempts = hasEstablishedStream ? RUNTIME_AUTOMATIC_RECONNECT_ATTEMPTS :
-                    INITIAL_AUTOMATIC_RECONNECT_ATTEMPTS;
+            // Through EasyTier a first connect can also fail for a while: right after this phone's
+            // instance (re)started, the host answers to its old node for up to about a minute.
+            maxAttempts = hasEstablishedStream ||
+                    com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(lastHost) ?
+                    RUNTIME_AUTOMATIC_RECONNECT_ATTEMPTS : INITIAL_AUTOMATIC_RECONNECT_ATTEMPTS;
             if (automaticReconnectAttempt >= maxAttempts) {
                 return false;
             }
@@ -3814,6 +3827,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        cancelReconnectRouteCheck();
         com.limelight.heokami.easytier.EasyTierHosts.onConnectionPaused();
         disconnectHandler.removeCallbacks(delayedSuspendRunnable);
         disconnectHandler.removeCallbacks(keepAliveTimeoutRunnable);
@@ -3827,7 +3841,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             updatePipAutoEnter();
 
             // 只有在不是后台挂起状态时才停止输入处理
-            if (!isBackgroundSuspended) {
+            if (!isBackgroundSuspended && controllerHandler != null) {
                 controllerHandler.stop();
             }
 
@@ -3839,11 +3853,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // thread to keep things smooth for the UI. Inside moonlight-common,
             // we prevent another thread from starting a connection before and
             // during the process of stopping this one.
-            AppExecutors.execute(new Runnable() {
-                public void run() {
-                    conn.stop();
-                }
-            });
+            // conn is null while a reconnect is still looking for the host (connecting, nothing to stop).
+            final NvConnection stopping = conn;
+            if (stopping != null) {
+                AppExecutors.execute(stopping::stop);
+            }
             restorePhysicalDisplayScale();
         }
     }
@@ -3933,7 +3947,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         }
                     }
                 },
-                clipboardFingerprint);
+                clipboardFingerprint,
+                clipboardStamp);
         // Files copied through clipboard sync (host -> save into a folder, device -> pasted on the host).
         final ClipboardSyncManager syncManager = manager;
         final com.limelight.nvstream.filetransfer.FileTransferManager files =
@@ -3992,15 +4007,23 @@ public class Game extends Activity implements SurfaceHolder.Callback,
      * there with Ctrl+V, which keeps long text (logs) whole and fast. Without clipboard sync it is
      * typed instead. Main thread.
      */
+    /** A menu paste that waits this long or more says so, rather than seem to do nothing. */
+    private static final long PASTE_NOTICE_AFTER_MS = 800;
+
     public void pastePhoneClipboardOnHost() {
         if (conn == null) {
             return;
         }
-        if (clipboardSyncManager != null && clipboardSyncManager.pushTextNow(() -> {
-            // A moment for the host to set its clipboard before the keys arrive.
-            new Handler(Looper.getMainLooper()).postDelayed(this::sendCtrlV, 150);
-        })) {
-            return;
+        if (clipboardSyncManager != null) {
+            // Ctrl+V once the text should be in the host's clipboard (see pushTextNow).
+            long waitMs = clipboardSyncManager.pushTextNow(this::sendCtrlV);
+            if (waitMs >= 0) {
+                if (waitMs >= PASTE_NOTICE_AFTER_MS) {
+                    AppToast.makeText(this, getString(R.string.clipboard_paste_sending,
+                            Math.max(1L, Math.round(waitMs / 1000.0))), AppToast.LENGTH_SHORT).show();
+                }
+                return;
+            }
         }
         android.content.ClipboardManager clipboard =
                 (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -4029,6 +4052,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (clipboardSyncManager != null) {
             // A reconnect in this stream doesn't send the host what it already has.
             clipboardFingerprint = clipboardSyncManager.getLastDispatchedFingerprint();
+            clipboardStamp = clipboardSyncManager.getLastSeenClipStamp();
             clipboardSyncManager.stop();
             clipboardSyncManager = null;
         }
@@ -5537,38 +5561,93 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
+    /** Stops a search for where the host answers; true when one was running. */
+    private boolean cancelReconnectRouteCheck() {
+        if (reconnectRouteCheck == null) {
+            return false;
+        }
+        reconnectRouteCheck.cancel();
+        reconnectRouteCheck = null;
+        return true;
+    }
+
+    /** Connects to [target] from now on: another address of the same host when the old one is dead. */
+    private void useReconnectTarget(com.limelight.heokami.reconnect.ReconnectRoute.Target target) {
+        if (target.address.equals(lastHost) && target.port == lastPort) {
+            return;
+        }
+        LimeLog.info("Reconnect: now through " + target.address + ":" + target.port + " instead of " + lastHost + ":" + lastPort);
+        lastHost = target.address;
+        lastPort = target.port;
+        lastHttpsPort = target.httpsPort;
+        // saveConnectionParams() reads these back.
+        getIntent().putExtra(EXTRA_HOST, lastHost)
+                .putExtra(EXTRA_PORT, lastPort)
+                .putExtra(EXTRA_HTTPS_PORT, lastHttpsPort);
+        if (easyTierStreamAddress != null && !easyTierStreamAddress.equals(lastHost)) {
+            com.limelight.heokami.easytier.EasyTierHosts.onStreamEnded(easyTierStreamAddress);
+            easyTierStreamAddress = null;
+        }
+        String label = null;
+        if (com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(lastHost)) {
+            if (easyTierStreamAddress == null) {
+                easyTierStreamAddress = lastHost;
+                com.limelight.heokami.easytier.EasyTierHosts.onStreamStarted(this, lastHost);
+            }
+            label = com.limelight.heokami.easytier.EasyTierHosts.cardLabel(this,
+                    new ComputerDetails.AddressTuple(lastHost, lastPort));
+        }
+        AppToast.makeText(this, getString(R.string.reconnect_switched_address, label != null ? label : lastHost),
+                AppToast.LENGTH_SHORT).show();
+    }
+
     // 新方法：启动连接
     private void startConnection(SurfaceHolder holder) {
         if (touchTestMode) {
             return;
         }
-        // Through EasyTier: after the background or a dropped connection, wait for the host to be
-        // back in the network first (restarting it when that takes long), then come back here.
-        if (!easyTierWaitDone) {
-            final SurfaceHolder waitingHolder = holder;
-            if (com.limelight.heokami.easytier.EasyTierHosts.awaitBeforeConnect(this, getIntent().getStringExtra(EXTRA_HOST),
+        // Find where the host answers now before connecting again: the address in use, another of
+        // the host's addresses (Wi-Fi to mobile data kills a LAN address), or its EasyTier network
+        // (waiting for it there). Comes back here once that is known.
+        if (!reconnectRouteChecked && lastHost != null) {
+            cancelReconnectRouteCheck();
+            connecting = true;
+            reconnectRouteCheck = com.limelight.heokami.reconnect.ReconnectRoute.find(this,
+                    getIntent().getStringExtra(EXTRA_PC_UUID),
+                    new com.limelight.heokami.reconnect.ReconnectRoute.Target(lastHost, lastPort, lastHttpsPort),
+                    // Only when there is a wait: a host that answers at once shows nothing.
                     text -> runOnUiThread(() -> {
+                        if (reconnectRouteCheck == null) {
+                            return;
+                        }
                         if (reconnectionStatusText != null) {
                             reconnectionStatusText.setText(text);
                         }
+                        if (reconnectionOverlay != null) {
+                            reconnectionOverlay.animate().cancel();
+                            reconnectionOverlay.setAlpha(1.0f);
+                            reconnectionOverlay.setVisibility(View.VISIBLE);
+                        }
+                        if (reconnectionCancelButton != null) {
+                            reconnectionCancelButton.setVisibility(View.VISIBLE);
+                        }
                     }),
-                    () -> {
-                        easyTierWaitDone = true;
-                        startConnection(streamView != null && streamView.getHolder() != null
-                                ? streamView.getHolder() : waitingHolder);
-                    })) {
-                connecting = true;
-                if (reconnectionOverlay != null) {
-                    reconnectionOverlay.setAlpha(1.0f);
-                    reconnectionOverlay.setVisibility(View.VISIBLE);
-                }
-                if (reconnectionCancelButton != null) {
-                    reconnectionCancelButton.setVisibility(View.VISIBLE);
-                }
-                return;
-            }
+                    target -> {
+                        reconnectRouteCheck = null;
+                        useReconnectTarget(target);
+                        SurfaceHolder now = streamView != null ? streamView.getHolder() : null;
+                        if (now == null || now.getSurface() == null || !now.getSurface().isValid()) {
+                            // The window went away meanwhile: connect when it is back.
+                            connecting = false;
+                            reconnectWhenSurfaceReady = true;
+                            return;
+                        }
+                        reconnectRouteChecked = true;
+                        startConnection(now);
+                    });
+            return;
         }
-        easyTierWaitDone = false;
+        reconnectRouteChecked = false;
         com.limelight.heokami.easytier.EasyTierHosts.onConnectionResumed();
         Log.i("MoonReconnect", "[Game] startConnection: holder=" + holder + ", surface valid=" + (holder != null && holder.getSurface() != null && holder.getSurface().isValid()));
         Log.i("MoonReconnect", "[Game] startConnection: Host=" + getIntent().getStringExtra(EXTRA_HOST) + ", AppId=" + getIntent().getIntExtra(EXTRA_APP_ID, 0));

@@ -20,13 +20,25 @@ data class EasyTierNetwork(
     val ipv4: String,
     /** Data may go through relay peers when no direct path is found. */
     val allowRelay: Boolean,
+    /** EasyTier's latency_first: what this phone sends takes the fastest path. */
     val latencyFirst: Boolean,
+    /**
+     * With [latencyFirst]: leave a direct connection much slower than the relay and refuse direct
+     * connections with that node for a while, so the host's side (the video) takes the relay too.
+     * Our EasyTier's relay_slow_direct.
+     */
+    val relaySlowDirect: Boolean,
+    /** Never connect directly: everything goes through the relay (EasyTier's disable_p2p). */
+    val relayOnly: Boolean,
     /** Start when Moonlight opens. */
     val autoStart: Boolean,
     /** When started for a stream (on demand), stop once no stream uses it. */
     val stopAfterStream: Boolean,
 ) {
     val title: String get() = displayName.ifBlank { networkName }
+
+    /** [relaySlowDirect] applies: it needs latency first and a relay to fall back on. */
+    val leavesSlowDirect: Boolean get() = relaySlowDirect && latencyFirst && allowRelay && !relayOnly
 
     /** The EasyTier instance name: stable per network, never shown. */
     val instanceName: String get() = "moonlight-" + id.replace("-", "").take(12)
@@ -41,6 +53,8 @@ data class EasyTierNetwork(
         .put("ipv4", ipv4)
         .put("allowRelay", allowRelay)
         .put("latencyFirst", latencyFirst)
+        .put("relaySlowDirect", relaySlowDirect)
+        .put("relayOnly", relayOnly)
         .put("autoStart", autoStart)
         .put("stopAfterStream", stopAfterStream)
 
@@ -54,7 +68,9 @@ data class EasyTierNetwork(
             dhcp = true,
             ipv4 = "",
             allowRelay = true,
-            latencyFirst = true,
+            latencyFirst = false,
+            relaySlowDirect = false,
+            relayOnly = false,
             autoStart = false,
             stopAfterStream = true,
         )
@@ -72,7 +88,9 @@ data class EasyTierNetwork(
                 dhcp = o.optBoolean("dhcp", true),
                 ipv4 = o.optString("ipv4"),
                 allowRelay = o.optBoolean("allowRelay", true),
-                latencyFirst = o.optBoolean("latencyFirst", true),
+                latencyFirst = o.optBoolean("latencyFirst", false),
+                relaySlowDirect = o.optBoolean("relaySlowDirect", false),
+                relayOnly = o.optBoolean("relayOnly", false),
                 autoStart = o.optBoolean("autoStart", false),
                 stopAfterStream = o.optBoolean("stopAfterStream", true),
             )

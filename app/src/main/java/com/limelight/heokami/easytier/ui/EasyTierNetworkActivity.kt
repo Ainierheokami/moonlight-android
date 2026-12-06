@@ -48,6 +48,8 @@ class EasyTierNetworkActivity : Activity() {
     private lateinit var ipv4: EditText
     private lateinit var allowRelay: Switch
     private lateinit var latencyFirst: Switch
+    private lateinit var relaySlowDirect: Switch
+    private lateinit var relayOnly: Switch
     private lateinit var autoStart: Switch
     private lateinit var stopAfterStream: Switch
 
@@ -154,6 +156,28 @@ class EasyTierNetworkActivity : Activity() {
         val connection = ui.panel(content)
         allowRelay = ui.switchRow(connection, getString(R.string.easytier_allow_relay), getString(R.string.easytier_allow_relay_summary), draft.allowRelay, firstInPanel = true)
         latencyFirst = ui.switchRow(connection, getString(R.string.easytier_latency_first), getString(R.string.easytier_latency_first_summary), draft.latencyFirst)
+        relaySlowDirect = ui.switchRow(connection, getString(R.string.easytier_relay_slow_direct), getString(R.string.easytier_relay_slow_direct_summary), draft.relaySlowDirect)
+        (relaySlowDirect.parent as? View)?.setPadding(ui.dp(16), 0, 0, 0)
+        relayOnly = ui.switchRow(connection, getString(R.string.easytier_relay_only), getString(R.string.easytier_relay_only_summary), draft.relayOnly)
+        // Options that cannot apply stay as set but dimmed: relay only overrides the rest, the host
+        // side needs latency first and a relay to fall back on.
+        fun syncConnection() {
+            fun usable(switch: Switch, on: Boolean) {
+                switch.isEnabled = on
+                // The row toggles the switch on a tap: a disabled row takes no taps.
+                (switch.parent as? View)?.apply {
+                    isEnabled = on
+                    alpha = if (on) 1f else 0.4f
+                }
+            }
+            usable(allowRelay, !relayOnly.isChecked)
+            usable(latencyFirst, !relayOnly.isChecked)
+            usable(relaySlowDirect, !relayOnly.isChecked && allowRelay.isChecked && latencyFirst.isChecked)
+        }
+        for (switch in listOf(allowRelay, latencyFirst, relayOnly)) {
+            switch.setOnCheckedChangeListener { _, _ -> syncConnection() }
+        }
+        syncConnection()
         autoStart = ui.switchRow(connection, getString(R.string.easytier_auto_start), getString(R.string.easytier_auto_start_summary), draft.autoStart)
         stopAfterStream = ui.switchRow(connection, getString(R.string.easytier_stop_after_stream), getString(R.string.easytier_stop_after_stream_summary), draft.stopAfterStream)
 
@@ -184,12 +208,19 @@ class EasyTierNetworkActivity : Activity() {
             panel.addView(ui.text(getString(R.string.easytier_nodes), 13f, ui.textLabel, bold = true))
             for (node in nodes) {
                 val name = node.hostname.ifBlank { getString(R.string.easytier_node_unnamed) }
-                val route = if (node.direct) getString(R.string.easytier_node_direct) else getString(R.string.easytier_node_relay, node.cost)
-                val latency = node.latencyMs?.let { getString(R.string.easytier_node_latency, it) }
-                val line = listOfNotNull(node.ipv4 ?: getString(R.string.easytier_node_no_ip), route, latency).joinToString(" · ")
+                val vsRelay = node.relayLatencyMs?.takeIf { node.direct && node.latencyMs != null }
+                val routeAndLatency = when {
+                    vsRelay != null -> listOf(getString(R.string.easytier_node_direct_vs_relay, node.latencyMs!!, vsRelay))
+                    else -> listOfNotNull(
+                        if (node.direct) getString(R.string.easytier_node_direct) else getString(R.string.easytier_node_relay, node.cost),
+                        node.latencyMs?.let { getString(R.string.easytier_node_latency, it) },
+                    )
+                }
+                val line = (listOf(node.ipv4 ?: getString(R.string.easytier_node_no_ip)) + routeAndLatency).joinToString(" · ")
                 val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 row.addView(ui.text(name, 14f, ui.textPrimary))
                 row.addView(ui.text(line, 12f, ui.textSecondary))
+                if (node.directMuchSlower) row.addView(ui.text(getString(R.string.easytier_node_direct_slow_hint), 12f, ui.textSecondary))
                 panel.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = ui.dp(10)
                 })
@@ -247,6 +278,8 @@ class EasyTierNetworkActivity : Activity() {
         ipv4 = ipv4.text.toString().trim(),
         allowRelay = allowRelay.isChecked,
         latencyFirst = latencyFirst.isChecked,
+        relaySlowDirect = relaySlowDirect.isChecked,
+        relayOnly = relayOnly.isChecked,
         autoStart = autoStart.isChecked,
         stopAfterStream = stopAfterStream.isChecked,
     )

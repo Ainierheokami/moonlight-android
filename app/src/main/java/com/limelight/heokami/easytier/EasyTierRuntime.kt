@@ -30,10 +30,20 @@ object EasyTierRuntime {
         val onDemand: Boolean = false,
         /** What the instance sends and receives on the network, over the last poll. */
         val traffic: Traffic? = null,
+        /** When this instance was started (wall clock): a new one is a new node to the others. */
+        val startedAtMs: Long = 0L,
     )
 
-    /** Bytes per second on all of the instance's connections: the stream plus EasyTier's overhead. */
-    data class Traffic(val rxBytesPerSecond: Long, val txBytesPerSecond: Long)
+    /**
+     * Bytes per second on all of the instance's connections: the stream plus EasyTier's overhead.
+     * [rxByConn] is what each connection received: the one carrying the video shows the path the
+     * host's packets take to this phone, which the host chooses, not this phone.
+     */
+    data class Traffic(
+        val rxBytesPerSecond: Long,
+        val txBytesPerSecond: Long,
+        val rxByConn: Map<String, Long> = emptyMap(),
+    )
 
     private class Counters(val atMs: Long, val bytes: Map<String, Pair<Long, Long>>)
 
@@ -155,12 +165,76 @@ object EasyTierRuntime {
     fun state(networkId: String): State? = states[networkId]
     fun activeIds(): Set<String> = states.keys
 
-    /** The network is up and the peer with [ip] is in its routes. */
     /** Whether a stream goes through any network now. */
     private fun streaming(): Boolean = activeStreams.values.any { it > 0 }
 
-    fun hostReachable(networkId: String, ip: String): Boolean =
-        states[networkId]?.takeIf { it.phase == Phase.RUNNING }?.status?.peerWithIp(ip) != null
+    /**
+     * What each running network looks like now, for a report: since when its instance runs, this
+     * phone's address, the routes, the connections and EasyTier's last events.
+     */
+    fun describe(): String {
+        val current = states
+        if (current.isEmpty()) return "no network running\n"
+        val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+        val sb = StringBuilder()
+        for ((id, state) in current) {
+            val network = EasyTierStore.network(id)
+            sb.append("network ").append(network?.title ?: id).append(": ").append(state.phase)
+            if (state.onDemand) sb.append(" (for a stream)")
+            if (state.startedAtMs > 0) {
+                sb.append(", started ").append(clock.format(java.util.Date(state.startedAtMs)))
+                    .append(" (").append((System.currentTimeMillis() - state.startedAtMs) / 1000).append("s ago)")
+            }
+            state.error?.let { sb.append(", error: ").append(it) }
+            sb.append('\n')
+            val status = state.status ?: continue
+            sb.append("  this phone: ").append(status.virtualIp ?: "-").append('\n')
+            status.peers.forEach { p ->
+                sb.append("  peer ").append(p.ipv4 ?: "-").append(' ').append(p.hostname)
+                    .append(" id=").append(p.peerId).append(" cost=").append(p.cost)
+                p.latencyMs?.let { sb.append(" lat=").append(it).append("ms") }
+                if (p.nextHopPeerId != p.peerId) sb.append(" via=").append(p.nextHopPeerId)
+                sb.append('\n')
+            }
+            status.conns.forEach { c ->
+                sb.append("  conn ").append(c.tunnelType).append(" peer=").append(c.peerId)
+                c.remoteAddr?.let { sb.append(' ').append(it) }
+                sb.append(" lat=").append(c.latencyUs / 1000).append("ms")
+                    .append(" loss=").append(String.format(java.util.Locale.ROOT, "%.3f", c.lossRate))
+                if (c.closed) sb.append(" closed")
+                sb.append('\n')
+            }
+            status.events.takeLast(25).forEach { sb.append("  event: ").append(it.take(300)).append('\n') }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * The network is up, the peer with [ip] is in its routes, and this phone has an open connection
+     * to the node traffic to it goes through (the peer itself, or a relay). A route alone is not
+     * enough: after the phone changes networks (Wi-Fi and mobile data), the route stays for a while
+     * with no connection under it, and connecting then only times out.
+     */
+    fun hostReachable(networkId: String, ip: String): Boolean {
+        val status = states[networkId]?.takeIf { it.phase == Phase.RUNNING }?.status ?: return false
+        val peer = status.peerWithIp(ip) ?: return false
+        // The same next hop the packets take: with "lowest latency first" it is not the least-hop one.
+        val latencyFirst = EasyTierStore.network(networkId)?.latencyFirst == true
+        return status.connsTo(status.firstHopTo(peer, latencyFirst)).isNotEmpty()
+    }
+
+    /** The path to the peer with [ip] in a few words for the log: direct or through which node, and the connections under it. */
+    fun routeTo(networkId: String, ip: String): String {
+        val status = states[networkId]?.status ?: return "no status"
+        val peer = status.peerWithIp(ip) ?: return "not in the routes"
+        val latencyFirst = EasyTierStore.network(networkId)?.latencyFirst == true
+        val hop = status.firstHopTo(peer, latencyFirst)
+        val via = if (hop == peer.peerId) "direct" else "via " + (status.peerWithId(hop)?.hostname ?: hop.toString())
+        val conns = status.connsTo(hop).joinToString(",") { c ->
+            c.tunnelType + " " + (c.latencyUs / 1000) + "ms" + (if (c.closed) " closed" else "")
+        }
+        return "$via, cost ${peer.cost}, conns [$conns]"
+    }
 
     /** Starts every network marked "start when Moonlight opens" that is not running. */
     fun startAutoStartNetworks(context: Context) {
@@ -218,6 +292,18 @@ object EasyTierRuntime {
         }
     }
 
+    /** Stops a network started for a stream when no stream uses it (a reconnect went another way). */
+    fun stopIfUnused(context: Context, networkId: String) {
+        init(context)
+        executor.execute {
+            val state = states[networkId] ?: return@execute
+            if (state.onDemand && (activeStreams[networkId] ?: 0) == 0) {
+                LimeLog.info("EasyTier: stopping ${EasyTierStore.network(networkId)?.title}, no stream uses it")
+                shutdown(networkId)
+            }
+        }
+    }
+
     /** A stream to a host bound to [networkId] started. */
     fun onStreamStarted(networkId: String) {
         executor.execute {
@@ -266,7 +352,7 @@ object EasyTierRuntime {
         val toml = EasyTierToml.build(network, EasyTierStore.bindingsFor(networkId), hostname())
         try {
             EasyTierNative.start(toml)
-            update(networkId, State(Phase.RUNNING, onDemand = onDemand))
+            update(networkId, State(Phase.RUNNING, onDemand = onDemand, startedAtMs = System.currentTimeMillis()))
             LimeLog.info("EasyTier: started ${network.title}")
             ensurePolling()
         } catch (e: Exception) {
@@ -399,13 +485,16 @@ object EasyTierRuntime {
         if (seconds <= 0.2) return null
         var rx = 0L
         var tx = 0L
+        val rxByConn = HashMap<String, Long>()
         for ((conn, value) in bytes) {
             val before = last.bytes[conn]
             // A connection opened since the last poll: all of its bytes are new.
-            rx += (value.first - (before?.first ?: 0L)).coerceAtLeast(0L)
+            val connRx = (value.first - (before?.first ?: 0L)).coerceAtLeast(0L)
+            rx += connRx
             tx += (value.second - (before?.second ?: 0L)).coerceAtLeast(0L)
+            rxByConn[conn] = (connRx / seconds).toLong()
         }
-        return Traffic((rx / seconds).toLong(), (tx / seconds).toLong())
+        return Traffic((rx / seconds).toLong(), (tx / seconds).toLong(), rxByConn)
     }
 
     private fun hostname(): String {

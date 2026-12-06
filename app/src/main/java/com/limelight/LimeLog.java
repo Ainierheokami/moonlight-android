@@ -9,7 +9,7 @@ import java.util.logging.Logger;
 
 public class LimeLog {
     private static final Logger LOGGER = Logger.getLogger(LimeLog.class.getName());
-    private static final int MAX_RECENT_LOGS = 120;
+    private static final int MAX_RECENT_LOGS = 400;
     private static final ArrayDeque<String> RECENT_LOGS = new ArrayDeque<>();
     private static final Object LOG_LOCK = new Object();
 

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 重连前：原地址连不上 -->
+    <string name="reconnect_finding_address">主机在原地址没有响应，正在尝试它的其他地址…</string>
+    <string name="reconnect_switched_address">已改用 %1$s 连接</string>
+</resources>

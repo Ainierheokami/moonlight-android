@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
@@ -31,8 +32,12 @@ import kotlin.random.Random
  * Echo suppression has two layers:
  *   - Host echo:  every outbound payload carries a fresh 32-bit token; we drop
  *     inbound payloads whose token we recently emitted ([ECHO_TTL_MS] window).
- *   - Self echo:  writing into the local clipboard fires our own listener; a
- *     one-shot counter ([pendingSelfWrites]) absorbs that callback.
+ *   - Self echo:  what we write into the local clipboard carries our own labels
+ *     ([SELF_LABELS]); a clip with one of them is never sent back.
+ *
+ * A clip is sent when it is a new copy: the listener fired, or (when polling on focus) its
+ * timestamp changed. Copying the same text again sends it again, so a copy that did not reach
+ * the host, or one the host has since replaced, can always be redone.
  *
  * Image policy: PNG-only. Outbound bitmaps are re-encoded losslessly. Inbound
  * PNGs are persisted to cache and exposed via a dedicated FileProvider URI so
@@ -61,6 +66,8 @@ class ClipboardSyncManager(
      * what the host already has is not sent again, which could overwrite a newer copy made there.
      */
     initialFingerprint: Long = 0L,
+    /** The same for [lastSeenClipStamp]: a clip already handled is not taken for a new copy. */
+    initialClipStamp: Long = NO_STAMP,
 ) : MoonBridge.ClipboardListener {
 
     private val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -68,14 +75,16 @@ class ClipboardSyncManager(
 
     private val recentSentTokens = ArrayDeque<TokenEntry>()
 
-    @Volatile private var pendingSelfWrites = 0
-
     // Fingerprint of the last payload we actually dispatched to the host.
     // Used to suppress duplicates when the focus-regain poll sees the same
     // clip we already sent (the OnPrimaryClipChangedListener would normally
     // not refire, but the polling path will re-read it on every focus gain).
     // Also set for text received from the host, which is on both sides already.
     @Volatile var lastDispatchedFingerprint: Long = initialFingerprint
+        private set
+
+    /** When the last clip looked at was made (ClipDescription.getTimestamp), [NO_STAMP] if unknown. */
+    @Volatile var lastSeenClipStamp: Long = initialClipStamp
         private set
 
     private var blobExecutor: ExecutorService? = null
@@ -93,13 +102,39 @@ class ClipboardSyncManager(
 
     private val primaryClipListener = ClipboardManager.OnPrimaryClipChangedListener {
         try {
-            handleLocalClipChanged()
+            handleLocalClipChanged(copied = true)
         } catch (t: Throwable) {
             LimeLog.warning("Clipboard listener failed: ${t.message}")
         }
     }
 
-    private val startPoll = Runnable { onFocusGained() }
+    /** Reads of the clipboard after connecting that Android refused so far. */
+    private var startPollRefusals = 0
+
+    // What was copied before the stream (re)connected. Android may refuse the read while another
+    // window (a dialog, a system prompt) has focus: try again a little later, and on focus.
+    private val startPoll = object : Runnable {
+        override fun run() {
+            if (!syncText && !syncImage) return
+            val read = try {
+                handleLocalClipChanged(copied = false)
+            } catch (t: Throwable) {
+                LimeLog.warning("Clipboard start poll failed: ${t.message}")
+                true
+            }
+            if (read) {
+                if (startPollRefusals > 0) LimeLog.info("Clipboard: read the clipboard after $startPollRefusals refusals")
+                return
+            }
+            startPollRefusals++
+            if (startPollRefusals == 1) LimeLog.info("Clipboard: Android refused the clipboard (no focus yet), trying again")
+            if (startPollRefusals < START_POLL_MAX_REFUSALS) {
+                mainHandler.postDelayed(this, START_POLL_RETRY_MS)
+            } else {
+                LimeLog.warning("Clipboard: still no access after ${startPollRefusals} tries; it is read when the stream gets focus")
+            }
+        }
+    }
 
     fun start() {
         if (!syncText && !syncImage) return
@@ -113,6 +148,7 @@ class ClipboardSyncManager(
         // What was copied before the stream (re)connected: the listener only reports later changes,
         // and the focus poll ran before this manager existed. Android lets the app read the
         // clipboard only while its window has focus, so this runs on the main thread a moment on.
+        startPollRefusals = 0
         mainHandler.postDelayed(startPoll, START_POLL_DELAY_MS)
     }
 
@@ -136,7 +172,12 @@ class ClipboardSyncManager(
     fun onFocusGained() {
         if (!syncText && !syncImage) return
         try {
-            handleLocalClipChanged()
+            if (handleLocalClipChanged(copied = false)) {
+                // Read: the start poll's retries are not needed any more.
+                mainHandler.removeCallbacks(startPoll)
+            } else {
+                LimeLog.info("Clipboard: Android refused the clipboard on focus")
+            }
         } catch (t: Throwable) {
             LimeLog.warning("Clipboard focus poll failed: ${t.message}")
         }
@@ -145,41 +186,69 @@ class ClipboardSyncManager(
     /**
      * Puts the phone's current text clip into the host's clipboard now, even if it was sent before
      * (the host may have copied something else since). Main thread. [onDelivered] runs on the main
-     * thread once the host has it (after the upload, for text over the inline size); false when
-     * there is no text to send or text sync is off.
+     * thread once the host should have it; returns how long that is from now in milliseconds, or -1
+     * when there is no text to send or text sync is off.
+     *
+     * The host does not confirm that its clipboard was set, and the text travels on another channel
+     * than keys do, so a key press sent right after it can arrive first and paste what the host had
+     * before. So [onDelivered] waits for the text to cross the link: two round trips, plus the
+     * time its size takes, plus a margin for the host to set its clipboard.
      */
-    fun pushTextNow(onDelivered: Runnable?): Boolean {
-        if (!syncText) return false
-        val clip = clipboard.primaryClip ?: return false
-        if (clip.itemCount == 0) return false
+    fun pushTextNow(onDelivered: Runnable?): Long {
+        if (!syncText) return -1
+        val clip = clipboard.primaryClip ?: return -1
+        if (clip.itemCount == 0) return -1
         val text = clip.getItemAt(0).coerceToText(context)?.toString().orEmpty()
-        if (text.isEmpty()) return false
+        if (text.isEmpty()) return -1
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val waitMs = deliveryWaitMs(bytes.size)
+        LimeLog.info("Clipboard: pushing ${bytes.size} bytes of text, pasting in ${waitMs}ms")
         lastDispatchedFingerprint = 0L
-        sendPayloadOrBlob(MoonBridge.LI_CLIPBOARD_KIND_TEXT, MIME_TEXT, text.toByteArray(Charsets.UTF_8), "文本",
-            onDelivered?.let { done -> Runnable { mainHandler.post(done) } })
-        return true
+        sendPayloadOrBlob(MoonBridge.LI_CLIPBOARD_KIND_TEXT, MIME_TEXT, bytes, "文本",
+            onDelivered?.let { done -> Runnable { mainHandler.postDelayed(done, waitMs) } })
+        return waitMs
+    }
+
+    /** How long [size] bytes sent now take to be in the host's clipboard, estimated from the stream's round trip. */
+    private fun deliveryWaitMs(size: Int): Long {
+        val info = MoonBridge.getEstimatedRttInfo()
+        val rttMs = if (info == -1L) UNKNOWN_RTT_MS else (info ushr 32) + (info and 0xFFFFFFFFL)
+        val wait = HOST_APPLY_MS + 2 * rttMs + size / BYTES_PER_MS
+        return wait.coerceIn(MIN_DELIVERY_WAIT_MS, MAX_DELIVERY_WAIT_MS)
     }
 
     // ---------------------------------------------------------------------
     // Outbound: Android clipboard → host
     // ---------------------------------------------------------------------
 
-    private fun handleLocalClipChanged() {
-        if (pendingSelfWrites > 0) {
-            pendingSelfWrites--
-            return
+    /**
+     * [copied]: the listener reported a copy; false when polling, which may see an old clip.
+     * False when the clipboard could not be read: Android refuses it to an app whose window does
+     * not have focus, even for what this app copied itself.
+     */
+    private fun handleLocalClipChanged(copied: Boolean): Boolean {
+        val clip = clipboard.primaryClip
+        if (clip == null) {
+            if (copied) LimeLog.info("Clipboard: copy reported but the clipboard cannot be read now")
+            return false
         }
-        val clip = clipboard.primaryClip ?: return
-        if (clip.itemCount == 0) return
+        if (clip.itemCount == 0) return true
         val item = clip.getItemAt(0)
-        val desc = clip.description ?: return
+        val desc = clip.description ?: return true
+        val stamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) desc.timestamp else NO_STAMP
+        val newCopy = copied || (stamp != NO_STAMP && stamp != lastSeenClipStamp)
+        lastSeenClipStamp = stamp
+        if (desc.label?.toString() in SELF_LABELS) return true
+        if (!newCopy && stamp != NO_STAMP) return true
+        // A new copy goes out even when it is what was sent last.
+        if (newCopy) lastDispatchedFingerprint = 0L
 
         // Image takes precedence — typed content URIs normally advertise image/*,
         // while raw and legacy URI clips use text/uri-list.
         val hasImageMime = desc.hasMimeType(MIME_IMAGE_WILDCARD) ||
             desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)
         if (syncImage && hasImageMime) {
-            item.uri?.let { if (trySendImage(it)) return }
+            item.uri?.let { if (trySendImage(it)) return true }
         }
         if (syncText && desc.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN)) {
             val text = item.coerceToText(context)?.toString().orEmpty()
@@ -192,6 +261,7 @@ class ClipboardSyncManager(
                 )
             }
         }
+        return true
     }
 
     private fun trySendImage(uri: Uri): Boolean = try {
@@ -261,6 +331,7 @@ class ClipboardSyncManager(
         val fp = fingerprint(kind, bytes)
         if (fp == lastDispatchedFingerprint) return
         lastDispatchedFingerprint = fp
+        LimeLog.info("Clipboard: sending $displayName to the host (${bytes.size} bytes)")
         if (bytes.size <= MAX_PAYLOAD_BYTES) {
             sendInlinePayload(kind, bytes)
             onSent?.run()
@@ -364,6 +435,7 @@ class ClipboardSyncManager(
 
     override fun onClipboardData(kind: Byte, token: Int, data: ByteArray) {
         if (isHostEcho(token)) return
+        LimeLog.info("Clipboard: received kind=$kind from the host (${data.size} bytes)")
         when (kind) {
             MoonBridge.LI_CLIPBOARD_KIND_TEXT -> if (syncText) applyInboundText(data)
             MoonBridge.LI_CLIPBOARD_KIND_PNG -> if (syncImage) applyInboundPng(data)
@@ -378,12 +450,12 @@ class ClipboardSyncManager(
         val text = String(data, Charsets.UTF_8)
         // The host has it: a later focus poll must not send it back.
         lastDispatchedFingerprint = fingerprint(MoonBridge.LI_CLIPBOARD_KIND_TEXT, text.toByteArray(Charsets.UTF_8))
-        postToClipboard { ClipData.newPlainText("Sunshine", text) }
+        postToClipboard { ClipData.newPlainText(LABEL_TEXT, text) }
     }
 
     private fun applyInboundPng(data: ByteArray) {
         val uri = persistInboundPng(data) ?: return
-        postToClipboard { ClipData.newUri(context.contentResolver, "Sunshine image", uri) }
+        postToClipboard { ClipData.newUri(context.contentResolver, LABEL_IMAGE, uri) }
     }
 
     private fun handleInboundRef(payload: ByteArray) {
@@ -525,10 +597,8 @@ class ClipboardSyncManager(
 
     private inline fun postToClipboard(crossinline build: () -> ClipData) {
         mainHandler.post {
-            pendingSelfWrites++
             runCatching { clipboard.setPrimaryClip(build()) }
                 .onFailure {
-                    pendingSelfWrites = (pendingSelfWrites - 1).coerceAtLeast(0)
                     LimeLog.warning("setPrimaryClip failed: ${it.message}")
                 }
         }
@@ -569,6 +639,20 @@ class ClipboardSyncManager(
         private const val MAX_IMAGE_PIXELS = 32L * 1024L * 1024L
         private const val ECHO_TTL_MS = 5_000L
         private const val START_POLL_DELAY_MS = 300L
+        private const val START_POLL_RETRY_MS = 500L
+        private const val START_POLL_MAX_REFUSALS = 20
+        // Waiting for pushed text to be in the host's clipboard (see deliveryWaitMs). Measured: 3.4 KB
+        // over a 280 ms round trip was in the host's clipboard 0.53 s after it was sent.
+        private const val HOST_APPLY_MS = 150L
+        private const val UNKNOWN_RTT_MS = 300L
+        private const val BYTES_PER_MS = 32
+        private const val MIN_DELIVERY_WAIT_MS = 300L
+        private const val MAX_DELIVERY_WAIT_MS = 6_000L
+        const val NO_STAMP = -1L
+        // Labels of the clips we write: such a clip came from the host and is not sent back.
+        private const val LABEL_TEXT = "Sunshine"
+        private const val LABEL_IMAGE = "Sunshine image"
+        private val SELF_LABELS = setOf(LABEL_TEXT, LABEL_IMAGE)
         private const val MAX_TOKEN_HISTORY = 16
         // Hard upper bound for any single clipboard blob (upload or download).
         // Comfortably covers a full-screen 4K PNG screenshot while preventing

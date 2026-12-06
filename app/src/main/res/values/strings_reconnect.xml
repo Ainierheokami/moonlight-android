@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Before a stream connects again: the address in use does not answer -->
+    <string name="reconnect_finding_address">The host does not answer at its address, trying its other addresses…</string>
+    <string name="reconnect_switched_address">Connecting through %1$s instead</string>
+</resources>
