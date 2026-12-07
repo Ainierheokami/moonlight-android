@@ -731,11 +731,11 @@
     <string name="layout_pref_summary">Switch, copy and manage several layouts, and choose which one is used for each computer or app. Editing changes the layout in use.</string>
     <string name="layout_dialog_title">Keyboard layouts</string>
     <string name="layout_new_title">New layout</string>
-    <string name="layout_new_blank">Blank layout</string>
-    <string name="layout_new_copy">Copy of the current layout</string>
+    <string name="layout_new_blank">Blank</string>
+    <string name="layout_new_copy">Copy current</string>
     <string name="layout_name_default_new">New layout</string>
     <string name="layout_name_default_copy">%1$s copy</string>
-    <string name="layout_action_use">Use this layout</string>
+    <string name="layout_action_use">Use</string>
     <string name="layout_action_delete">Delete</string>
     <string name="layout_delete_confirm_title">Delete layout?</string>
     <string name="layout_delete_confirm_message">“%1$s” will be deleted. This cannot be undone.</string>

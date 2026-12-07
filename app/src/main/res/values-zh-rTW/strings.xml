@@ -358,11 +358,11 @@
     <string name="layout_pref_summary">切換、複製、管理多套佈局，並指定每台電腦或每個應用程式自動使用哪一套。編輯會修改目前使用中的佈局。</string>
     <string name="layout_dialog_title">鍵盤佈局</string>
     <string name="layout_new_title">新增佈局</string>
-    <string name="layout_new_blank">空白佈局</string>
-    <string name="layout_new_copy">複製目前佈局</string>
+    <string name="layout_new_blank">空白</string>
+    <string name="layout_new_copy">複製目前</string>
     <string name="layout_name_default_new">新佈局</string>
     <string name="layout_name_default_copy">%1$s 副本</string>
-    <string name="layout_action_use">使用此佈局</string>
+    <string name="layout_action_use">使用</string>
     <string name="layout_action_delete">刪除</string>
     <string name="layout_delete_confirm_title">刪除佈局？</string>
     <string name="layout_delete_confirm_message">將刪除「%1$s」，此操作無法復原。</string>

@@ -656,11 +656,11 @@
     <string name="layout_pref_summary">切换、复制、管理多套布局，并指定每台电脑或每个应用自动使用哪一套。编辑会修改当前正在使用的布局。</string>
     <string name="layout_dialog_title">键盘布局</string>
     <string name="layout_new_title">新建布局</string>
-    <string name="layout_new_blank">空白布局</string>
-    <string name="layout_new_copy">复制当前布局</string>
+    <string name="layout_new_blank">空白</string>
+    <string name="layout_new_copy">复制当前</string>
     <string name="layout_name_default_new">新布局</string>
     <string name="layout_name_default_copy">%1$s 副本</string>
-    <string name="layout_action_use">使用此布局</string>
+    <string name="layout_action_use">使用</string>
     <string name="layout_action_delete">删除</string>
     <string name="layout_delete_confirm_title">删除布局？</string>
     <string name="layout_delete_confirm_message">将删除“%1$s”，此操作无法撤销。</string>

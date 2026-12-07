@@ -250,6 +250,10 @@ class KeyboardLayoutStore @JvmOverloads constructor(
     @Synchronized
     fun elementCount(id: String): Int = if (find(id) == null) -1 else readElements(id)?.size ?: -1
 
+    /** A stored layout's elements (id → element JSON), the active one as of its last sync; null if unreadable. */
+    @Synchronized
+    fun elements(id: String): Map<Int, String>? = if (find(id) == null) null else readElements(id)
+
     // ---------------------------------------------------------------- bindings
 
     @Synchronized
