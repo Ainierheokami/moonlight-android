@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vkm_unsaved_back_again">有未儲存的修改，再按一次返回將不儲存離開</string>
+    <string name="perf_template_save">儲存</string>
+    <string name="perf_template_restore_default">恢復預設</string>
+    <string name="perf_template_saved">範本已儲存</string>
+    <string name="perf_template_page_title">精簡資訊範本</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_routes_subtitle">線路</string>
+    <string name="host_routes_menu">線路與延遲</string>
+    <string name="host_routes_measure">重新測速</string>
+    <string name="host_routes_section_auto">選擇</string>
+    <string name="host_routes_auto_title">自動</string>
+    <string name="host_routes_auto_help">使用能連上的位址。點下面的線路可以固定使用它。</string>
+    <string name="host_routes_section_routes">線路</string>
+    <string name="host_routes_none">這台電腦還沒有位址。</string>
+    <string name="host_routes_measuring">測量中…</string>
+    <string name="host_routes_no_answer">無回應</string>
+    <string name="host_routes_latency_ms">%1$d 毫秒</string>
+    <string name="host_routes_kind_lan">區域網路</string>
+    <string name="host_routes_kind_remote">公網</string>
+    <string name="host_routes_kind_ipv6">IPv6</string>
+    <string name="host_routes_kind_manual">手動新增</string>
+    <string name="host_routes_help">延遲是電腦在該位址上回應一次請求所用的時間，取兩次中較快的一次。經過代理或 VPN 時包含代理的耗時。卡片在串流、應用程式清單和配對時都使用選取的線路。</string>
+    <string name="host_routes_card_more">%1$s · %2$d 條線路</string>
+</resources>

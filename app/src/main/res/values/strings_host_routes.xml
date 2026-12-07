@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A host's routes page (heokami/host). -->
+<resources>
+    <string name="host_routes_subtitle">Routes</string>
+    <string name="host_routes_menu">Routes and latency</string>
+    <string name="host_routes_measure">Measure again</string>
+    <string name="host_routes_section_auto">Choice</string>
+    <string name="host_routes_auto_title">Automatic</string>
+    <string name="host_routes_auto_help">Use the address that answers. Tap a route below to always use it instead.</string>
+    <string name="host_routes_section_routes">Routes</string>
+    <string name="host_routes_none">This computer has no address yet.</string>
+    <string name="host_routes_measuring">Measuring…</string>
+    <string name="host_routes_no_answer">No answer</string>
+    <string name="host_routes_latency_ms">%1$d ms</string>
+    <string name="host_routes_kind_lan">Local network</string>
+    <string name="host_routes_kind_remote">Internet</string>
+    <string name="host_routes_kind_ipv6">IPv6</string>
+    <string name="host_routes_kind_manual">Added by hand</string>
+    <string name="host_routes_help">Latency is the time until the computer answers a request on that address, best of two. Through a proxy or VPN it includes the proxy. The card uses the chosen route for streaming, the app list and pairing.</string>
+    <string name="host_routes_card_more">%1$s · %2$d routes</string>
+</resources>

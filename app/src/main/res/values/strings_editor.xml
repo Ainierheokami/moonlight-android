@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vkm_unsaved_back_again">Unsaved changes: press back again to leave without saving</string>
+    <string name="perf_template_save">Save</string>
+    <string name="perf_template_restore_default">Restore default</string>
+    <string name="perf_template_saved">Template saved</string>
+    <string name="perf_template_page_title">Overlay template</string>
+</resources>

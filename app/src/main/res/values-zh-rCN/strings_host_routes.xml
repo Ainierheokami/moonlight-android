@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="host_routes_subtitle">线路</string>
+    <string name="host_routes_menu">线路与延迟</string>
+    <string name="host_routes_measure">重新测速</string>
+    <string name="host_routes_section_auto">选择</string>
+    <string name="host_routes_auto_title">自动</string>
+    <string name="host_routes_auto_help">使用能连上的地址。点下面的线路可以固定使用它。</string>
+    <string name="host_routes_section_routes">线路</string>
+    <string name="host_routes_none">这台电脑还没有地址。</string>
+    <string name="host_routes_measuring">测量中…</string>
+    <string name="host_routes_no_answer">无响应</string>
+    <string name="host_routes_latency_ms">%1$d 毫秒</string>
+    <string name="host_routes_kind_lan">局域网</string>
+    <string name="host_routes_kind_remote">公网</string>
+    <string name="host_routes_kind_ipv6">IPv6</string>
+    <string name="host_routes_kind_manual">手动添加</string>
+    <string name="host_routes_help">延迟是电脑在该地址上响应一次请求所用的时间，取两次中较快的一次。经过代理或 VPN 时包含代理的耗时。卡片在串流、应用列表和配对时都使用选中的线路。</string>
+    <string name="host_routes_card_more">%1$s · %2$d 条线路</string>
+</resources>

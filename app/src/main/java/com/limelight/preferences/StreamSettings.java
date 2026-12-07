@@ -29,14 +29,10 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
-import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
-import com.limelight.utils.OverlayAlertDialog;
 
 import com.limelight.LimeLog;
 import com.limelight.BuildConfig;
@@ -465,103 +461,6 @@ public class StreamSettings extends Activity {
                     .apply();
         }
 
-        // 2024-11-22 10:35:43 显示精简信息模板设置
-        private void showSimplifyPerfOverlayPref(SharedPreferences prefs) {
-            Context context = getActivity(); // 或者如果是 AndroidX：getContext()
-            String template = prefs.getString(PreferenceConfiguration.EDITTEXT_SIMPLE_PERF_OVERLAY_PREF_STRING, context.getString(R.string.default_template_simple_perf_overlay));
-
-            // 创建一个带滚动的对话框布局
-            ScrollView scrollView = new ScrollView(context);
-            LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            scrollView.setLayoutParams(scrollParams);
-
-            // 创建主布局
-            LinearLayout layout = new LinearLayout(context);
-            layout.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT);
-            layout.setLayoutParams(layoutParams);
-
-            // 添加说明文本
-            TextView instructionText = new TextView(context);
-            instructionText.setText(
-                    String.format(
-                        context.getString(R.string.instruction_text_simple_perf_overlay),
-                        context.getString(R.string.default_template_simple_perf_overlay)
-                    )
-            );
-            instructionText.setPadding(32, 16, 32, 16); // 增加左右内边距
-            layout.addView(instructionText);
-
-            // 创建并设置 EditText
-            final EditText input = new EditText(context);
-            input.setText(template);
-            input.setHint(context.getString(R.string.hint_simple_perf_overlay_template));
-            input.setPadding(32, input.getPaddingTop(), 32, input.getPaddingBottom()); // 增加左右内边距
-//            input.setMinLines(3);
-//            input.setMaxLines(5);
-//            input.setGravity(Gravity.TOP);
-
-
-            // 设置 EditText 的布局参数
-//            LinearLayout.LayoutParams editTextParams = new LinearLayout.LayoutParams(
-//                    LinearLayout.LayoutParams.WRAP_CONTENT,
-//                    LinearLayout.LayoutParams.WRAP_CONTENT);
-//            editTextParams.setMargins(0, 0, 0, 16); // 设置左右外边距
-//            input.setLayoutParams(editTextParams);
-            layout.addView(input);
-
-            // 将主布局添加到滚动视图中
-            scrollView.addView(layout);
-
-            // 构建对话框
-            OverlayAlertDialog.Builder builder = new OverlayAlertDialog.Builder(context);
-            OverlayAlertDialog dialog = builder.setTitle(context.getString(R.string.title_simple_perf_overlay_template))
-                    .setView(scrollView)
-                    .setCancelable(true) // 允许通过返回键关闭
-                    .setPositiveButton(context.getString(R.string.default_button), (dialogInterface, which) -> {
-                        prefs.edit()
-                                .putString(PreferenceConfiguration.EDITTEXT_SIMPLE_PERF_OVERLAY_PREF_STRING,
-                                        context.getString(R.string.default_template_simple_perf_overlay))
-                                .apply();
-                    })
-                    .setNeutralButton(context.getString(R.string.confirm_button), (dialogInterface, which) -> {
-                        prefs.edit()
-                                .putString(PreferenceConfiguration.EDITTEXT_SIMPLE_PERF_OVERLAY_PREF_STRING,
-                                        input.getText().toString())
-                                .apply();
-                    })
-                    .setNegativeButton(context.getString(R.string.cancel_button), (dialogInterface, which) -> {
-                        dialogInterface.dismiss();
-                    })
-                    .setCanceledOnTouchOutside(true)
-                    .create();
-
-            // 设置对话框的最大高度（可选，防止对话框太长）
-//            dialog.setOnShowListener(dialogInterface -> {
-//                // 获取屏幕高度
-//                WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-//                DisplayMetrics metrics = new DisplayMetrics();
-//                windowManager.getDefaultDisplay().getMetrics(metrics);
-//
-//                // 设置对话框最大高度为屏幕高度的80%
-//                int maxHeight = (int) (metrics.heightPixels * 0.8);
-//
-//                // 获取对话框窗口并设置最大高度
-//                Window window = dialog.getWindow();
-//                if (window != null) {
-//                    window.setLayout(WindowManager.LayoutParams.MATCH_PARENT,
-//                            Math.min(scrollView.getHeight(), maxHeight));
-//                }
-//            });
-
-            // 显示对话框
-            dialog.show();
-        }
-
         private int dp(float value) {
             return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
                     getResources().getDisplayMetrics()));
@@ -859,10 +758,11 @@ public class StreamSettings extends Activity {
 
             Preference simplifyPerfOverlayPref = findPreference("edittext_simple_perf_overlay");
             if (simplifyPerfOverlayPref != null) {
+                // A page of its own, so what is typed is never lost to a tap outside.
                 simplifyPerfOverlayPref.setOnPreferenceClickListener(preference -> {
-                    SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this.getActivity());
-                    showSimplifyPerfOverlayPref(prefs); // 调用自定义逻辑
-                    return true; // 返回 true 表示已处理点击事件，阻止系统行为
+                    startActivity(new android.content.Intent(getActivity(),
+                            com.limelight.heokami.perf.PerfOverlayTemplateActivity.class));
+                    return true;
                 });
             }
 

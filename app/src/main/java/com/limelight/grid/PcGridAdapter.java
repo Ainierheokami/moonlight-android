@@ -166,7 +166,12 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
         txtView.setText(obj.details.name);
         if (addressText != null) {
             String easyTierLabel = com.limelight.heokami.easytier.EasyTierHosts.cardLabel(parentView.getContext(), obj.address);
-            addressText.setText(easyTierLabel != null ? easyTierLabel : obj.address != null ? obj.address.address : "");
+            String label = easyTierLabel != null ? easyTierLabel : obj.address != null ? obj.address.address : "";
+                int routeCount = com.limelight.heokami.host.HostRoutes.routes(obj.details).size();
+                if (routeCount > 1) {
+                    label = parentView.getContext().getString(R.string.host_routes_card_more, label, routeCount);
+                }
+                addressText.setText(label);
         }
 
         // 处理配对状态显示

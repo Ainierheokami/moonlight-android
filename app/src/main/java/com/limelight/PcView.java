@@ -1588,6 +1588,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             });
         }
 
+        addComputerAction(actionList, actionHandle, R.string.host_routes_menu, false, new Runnable() {
+            @Override
+            public void run() {
+                startActivity(com.limelight.heokami.host.HostRoutesActivity.intent(PcView.this, computer.details));
+            }
+        });
+
         addComputerAction(actionList, actionHandle, R.string.pcview_menu_test_network, false, new Runnable() {
             @Override
             public void run() {
@@ -1925,42 +1932,13 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             }
         }
 
-        // Create a list of all available addresses
-        java.util.ArrayList<ComputerDetails.AddressTuple> addresses = new java.util.ArrayList<>();
-        if (details.localAddress != null) {
-            addresses.add(details.localAddress);
-        }
-        if (details.remoteAddress != null) {
-            addresses.add(details.remoteAddress);
-        }
-        if (details.ipv6Address != null) {
-            addresses.add(details.ipv6Address);
-        }
-        // Handle migration of the old field
-        if (details.manualAddress != null) {
-            details.manualAddresses.add(details.manualAddress);
-        }
-        addresses.addAll(details.manualAddresses);
-
-        // Through an EasyTier network: its own card, shown even while the network is stopped
-        // (tapping it starts the network).
-        ComputerDetails.AddressTuple easyTierAddress = com.limelight.heokami.easytier.EasyTierHosts.bindingAddress(details.uuid);
-        if (easyTierAddress != null) {
-            addresses.add(easyTierAddress);
-        }
-
-        // Use a HashSet to ensure we only add unique addresses
-        java.util.HashSet<ComputerDetails.AddressTuple> uniqueAddresses = new java.util.HashSet<>(addresses);
-
-        // Now add a new entry for each unique address
-        List<ComputerObject> computerObjects = new ArrayList<>();
-        for (ComputerDetails.AddressTuple addr : uniqueAddresses) {
-            // Only add if we're showing offline PCs or this specific address is reachable
-            if (prefs.showOfflinePcs || details.reachableAddresses.contains(addr) || addr.equals(easyTierAddress)) {
-                ComputerObject computer = new ComputerObject(details, addr);
-                pcGridAdapter.addComputer(computer);
-                computerObjects.add(computer);
-            }
+        // One card per host: it uses the route pinned on the host page, or else the address
+        // that answers. The host page lists every route with its latency.
+        List<com.limelight.heokami.host.HostRoutes.Route> routes =
+                com.limelight.heokami.host.HostRoutes.routes(details);
+        if (com.limelight.heokami.host.HostRoutes.showCard(routes, details.reachableAddresses, prefs.showOfflinePcs)) {
+            pcGridAdapter.addComputer(new ComputerObject(details,
+                    com.limelight.heokami.host.HostRoutes.cardAddress(this, details)));
         }
 
         // 更新RecyclerView适配器

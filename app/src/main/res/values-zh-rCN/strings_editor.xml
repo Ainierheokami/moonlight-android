@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vkm_unsaved_back_again">有未保存的修改，再按一次返回将不保存离开</string>
+    <string name="perf_template_save">保存</string>
+    <string name="perf_template_restore_default">恢复默认</string>
+    <string name="perf_template_saved">模板已保存</string>
+    <string name="perf_template_page_title">精简信息模板</string>
+</resources>

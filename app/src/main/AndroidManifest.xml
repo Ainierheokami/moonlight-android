@@ -213,6 +213,17 @@
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:label="@string/category_backup_restore" />
         <activity
+            android:name=".heokami.perf.PerfOverlayTemplateActivity"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:label="@string/title_simple_perf_overlay_template" />
+        <activity
+            android:name=".heokami.host.HostRoutesActivity"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:label="@string/host_routes_subtitle" />
+        <activity
             android:name=".heokami.layout.KeyboardLayoutActivity"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"

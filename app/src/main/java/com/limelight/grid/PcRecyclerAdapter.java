@@ -224,7 +224,12 @@ public class PcRecyclerAdapter extends RecyclerView.Adapter<PcRecyclerAdapter.Pc
             gridText.setText(computer.details.name);
             if (addressText != null) {
                 String easyTierLabel = com.limelight.heokami.easytier.EasyTierHosts.cardLabel(itemView.getContext(), computer.address);
-                addressText.setText(easyTierLabel != null ? easyTierLabel : computer.address != null ? computer.address.address : "");
+                String label = easyTierLabel != null ? easyTierLabel : computer.address != null ? computer.address.address : "";
+                int routeCount = com.limelight.heokami.host.HostRoutes.routes(computer.details).size();
+                if (routeCount > 1) {
+                    label = itemView.getContext().getString(R.string.host_routes_card_more, label, routeCount);
+                }
+                addressText.setText(label);
             }
             
             // 处理配对状态显示

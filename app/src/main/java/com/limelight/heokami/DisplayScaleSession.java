@@ -154,7 +154,7 @@ public final class DisplayScaleSession {
         return currentCapture(conn, CURRENT_CAPTURE_ATTEMPTS);
     }
 
-    static NvHTTP.DisplayInfo currentCapture(NvConnection conn, int attempts) throws Exception {
+    public static NvHTTP.DisplayInfo currentCapture(NvConnection conn, int attempts) throws Exception {
         Exception last = null;
         for (int attempt = 0; attempt < Math.max(1, attempts); attempt++) {
             if (attempt > 0) {

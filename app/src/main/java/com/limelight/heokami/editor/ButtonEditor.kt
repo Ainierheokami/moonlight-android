@@ -95,12 +95,9 @@ class ButtonEditor(
         val rootLayout = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(10).toFloat()
-                setColor(Color.parseColor("#FF121212"))
-                setStroke(dp(1), Color.parseColor("#FF323232"))
-            }
+            setBackgroundColor(Color.parseColor("#FF121212"))
+            // Keep the header and buttons clear of cutouts and system bars on a full page.
+            fitsSystemWindows = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.MATCH_PARENT
@@ -639,27 +636,27 @@ class ButtonEditor(
         footerRow.addView(saveButton)
         rootLayout.addView(footerRow)
 
-        val dm = context.resources.displayMetrics
-        val maxWidthDp = if (isWideLayout) {
-            (dm.widthPixels / density * 0.86f).toInt()
-        } else {
-            (dm.widthPixels / density * 0.94f).toInt()
-        }
-        val maxHeightDp = if (isWideLayout) {
-            (dm.heightPixels / density * 0.84f).toInt()
-        } else {
-            0
-        }
-        dialogHandle = OverlayManager.getInstance().showDialog(
-            context,
+        // A page over the stream, not a dialog: the whole screen, and back does not throw
+        // away changes. With unsaved changes the first back only warns; a second one leaves.
+        val activity = OverlayManager.getInstance().resolveActivity(context)
+        val opened = snapshot(rootLayout) + selectedButtonType
+        var leaveArmedAt = 0L
+        dialogHandle = (if (activity != null) OverlayManager.getInstance().showFullScreenDialog(
+            activity,
             rootLayout,
-            maxWidthDp,
-            maxHeightDp,
-            element == null,
+            true,
+            false,
             Runnable {
-                dialogHandle.remove()
-                virtualKeyboard.hideEdgeHotZonePreview()
-            }) ?: run {
+                val now = android.os.SystemClock.elapsedRealtime()
+                val changed = snapshot(rootLayout) + selectedButtonType != opened
+                if (changed && now - leaveArmedAt > LEAVE_CONFIRM_WINDOW_MS) {
+                    leaveArmedAt = now
+                    AppToast.makeText(context, context.getString(R.string.vkm_unsaved_back_again), AppToast.LENGTH_SHORT).show()
+                } else {
+                    dialogHandle.remove()
+                    virtualKeyboard.hideEdgeHotZonePreview()
+                }
+            }) else null) ?: run {
             virtualKeyboard.hideEdgeHotZonePreview()
             return
         }
@@ -708,6 +705,25 @@ class ButtonEditor(
                 Log.e("vk", "save/add failed", e)
                 AppToast.makeText(context, context.getString(R.string.vkm_operation_failed, e.message ?: ""), AppToast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private companion object {
+        const val LEAVE_CONFIRM_WINDOW_MS = 3000L
+
+        /** What the user typed, slid and ticked, to tell whether anything changed. */
+        fun snapshot(view: View): String {
+            val out = StringBuilder()
+            fun walk(v: View) {
+                when (v) {
+                    is EditText -> out.append(v.text).append('\u0001')
+                    is SeekBar -> out.append(v.progress).append('\u0001')
+                    is CheckBox -> out.append(v.isChecked).append('\u0001')
+                }
+                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(view)
+            return out.toString()
         }
     }
 }
