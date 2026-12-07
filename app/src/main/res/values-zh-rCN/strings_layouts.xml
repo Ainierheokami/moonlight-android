@@ -6,10 +6,7 @@
     <string name="layout_page_in_use">正在使用：%1$s</string>
     <string name="layout_badge_in_use">使用中</string>
     <string name="layout_section_layouts">布局</string>
-    <string name="layout_section_files">布局文件</string>
-    <string name="layout_files_help">导入本机或其他设备导出的布局文件，或把布局保存为文件。</string>
     <string name="layout_import_file">导入文件</string>
-    <string name="layout_export_active">导出当前</string>
     <string name="layout_field_name">名称</string>
     <string name="layout_new_help">复制屏幕上现有的按键，或从空白开始。新建后立即使用。</string>
     <string name="layout_save_name">保存</string>

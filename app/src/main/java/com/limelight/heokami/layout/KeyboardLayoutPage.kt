@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import com.limelight.R
 import com.limelight.computers.ComputerDatabaseManager
 import com.limelight.heokami.layout.KeyboardLayoutStore.ImportMode
@@ -46,12 +47,12 @@ class KeyboardLayoutPage(
         fun startForResult(intent: Intent, requestCode: Int)
     }
 
-    // Compact: over a landscape stream there is little height, so the cards and buttons stay small.
+    // Compact: over a landscape stream there is little height, so text and buttons stay small.
     private val ui = PageUi(activity, compact = true)
     private val page: PageUi.Page = ui.page(
         activity.getString(R.string.layout_dialog_title), null,
         activity.getString(R.string.layout_page_new), { openNewPanel() },
-        onBack = { host.close() },
+        onBack = { if (!onBackPressed()) host.close() },
     )
 
     val root: View get() = page.root
@@ -59,28 +60,39 @@ class KeyboardLayoutPage(
     /** A file picked for import, waiting for the user to choose how to import it. */
     private class PendingImport(val text: String, val fileName: String, val parsed: LayoutFormat.Parsed, var name: String)
 
-    // State that survives re-rendering: open panels and typed text are never dropped by a refresh.
-    private var expandedId: String? = null
-    private var newPanelOpen = false
+    /** What the detail area shows: a layout, the "new layout" form, or a picked file to import. */
+    private enum class Mode { DETAIL, NEW, IMPORT }
+
+    // State that survives re-rendering: the selection, open forms and typed text are never
+    // dropped by a refresh, and nothing moves in the list when something is selected.
+    private var selectedId: String? = null
+    private var mode = Mode.DETAIL
+    /** Portrait shows one screen at a time: the list, or the detail area. */
+    private var portraitShowsList = true
     private var newName: String? = null
     private val draftNames = HashMap<String, String>()
     private var pendingImport: PendingImport? = null
     private var exportId: String? = null
     private var computers: List<ComputerDetails>? = null
 
+    // Landscape: the list and the detail area side by side, each scrolling on its own.
+    private val listScroll = ScrollView(activity).apply { isFillViewport = true }
+    private val listContent = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val detailScroll = ScrollView(activity).apply { isFillViewport = true }
+    private val detailContent = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private var builtLandscape: Boolean? = null
+
     init {
+        ui.toolbarButton(page, str(R.string.layout_import_file), PageUi.ButtonStyle.SECONDARY) { pickImport() }
+        listScroll.addView(listContent)
+        detailScroll.addView(detailContent)
         val store = store()
-        store.syncActive(workingCopy())     // so the active layout's button count is current
-        expandedId = store.getActiveId()
+        store.syncActive(workingCopy())     // so the active layout's preview and count are current
+        selectedId = store.getActiveId()
         render()
-        // Turning the screen switches between the list and the grid (the Activity is not recreated).
-        var wasLandscape = isLandscape()
+        // Turning the screen switches between side by side and one screen at a time.
         page.root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val landscape = isLandscape()
-            if (landscape != wasLandscape) {
-                wasLandscape = landscape
-                page.root.post { render() }
-            }
+            if (builtLandscape != isLandscape()) page.root.post { render() }
         }
     }
 
@@ -88,85 +100,154 @@ class KeyboardLayoutPage(
     private fun workingCopy() = LayoutProfileManager.workingCopy(activity)
     private fun str(id: Int, vararg args: Any): String = activity.getString(id, *args)
 
-    /** Opens the "new layout" panel (the stream menu's "+"). */
+    /** Opens the "new layout" form (the toolbar's and the stream menu's "New"). */
     fun openNewPanel() {
-        newPanelOpen = true
+        mode = Mode.NEW
+        portraitShowsList = false
         render()
-        page.scroll.post { page.scroll.smoothScrollTo(0, 0) }
+        detailScroll.post { detailScroll.scrollTo(0, 0) }
     }
 
-    /** Back: closes an open panel first. Returns false when the page itself should close. */
+    /** Back: closes a form, then (portrait) the detail screen. Returns false when the page should close. */
     fun onBackPressed(): Boolean {
-        if (pendingImport != null) {
-            pendingImport = null
-            render()
+        if (mode != Mode.DETAIL) {
+            showDetail()
             return true
         }
-        if (newPanelOpen) {
-            newPanelOpen = false
+        if (!isLandscape() && !portraitShowsList) {
+            portraitShowsList = true
             render()
             return true
         }
         return false
     }
 
+    private fun showDetail(id: String? = selectedId) {
+        mode = Mode.DETAIL
+        pendingImport = null
+        newName = null
+        selectedId = id ?: store().getActiveId()
+        render()
+    }
+
     // ------------------------------------------------------------------------------ rendering
 
     private fun render() {
-        val scrollY = page.scroll.scrollY
+        val landscape = isLandscape()
+        if (builtLandscape != landscape) buildBody(landscape)
         val store = store()
-        val content = page.content
-        content.removeAllViews()
-
         val profiles = store.list()
-        val activeId = store.getActiveId()
+        if (profiles.none { it.id == selectedId }) selectedId = store.getActiveId()
         val active = store.getActive()
         page.subtitle.text = if (active != null) str(R.string.layout_page_in_use, active.name) else ""
         page.subtitle.visibility = if (active != null) View.VISIBLE else View.GONE
 
-        pendingImport?.let { renderImport(content, it) }
-        if (newPanelOpen) renderNew(content)
+        if (landscape || portraitShowsList) keepScroll(listScroll) { renderList(listContent, store) }
+        if (landscape || !portraitShowsList) keepScroll(detailScroll) { renderDetailArea(detailContent, store) }
+        if (!landscape) {
+            listScroll.visibility = if (portraitShowsList) View.VISIBLE else View.GONE
+            detailScroll.visibility = if (portraitShowsList) View.GONE else View.VISIBLE
+        }
+    }
 
+    /** Re-renders a scroll's content without moving it. */
+    private fun keepScroll(scroll: ScrollView, fill: () -> Unit) {
+        val y = scroll.scrollY
+        fill()
+        scroll.post { scroll.scrollTo(0, y) }
+    }
+
+    private fun buildBody(landscape: Boolean) {
+        builtLandscape = landscape
+        val root = page.root as LinearLayout
+        (listScroll.parent as? ViewGroup)?.removeView(listScroll)
+        (detailScroll.parent as? ViewGroup)?.removeView(detailScroll)
+        // The page's own single scroll is replaced by the two panes.
+        root.removeView(page.scroll)
+        if (root.childCount > 1) root.removeViewAt(1)
+        val pad = ui.dp(10)
+        listContent.setPadding(pad, pad, if (landscape) pad / 2 else pad, ui.dp(20))
+        detailContent.setPadding(if (landscape) pad / 2 else pad, pad, pad, ui.dp(20))
+        val body = LinearLayout(activity).apply { orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        if (landscape) {
+            val listWidth = maxOf(ui.dp(240), (activity.resources.displayMetrics.widthPixels * 0.36f).toInt())
+            body.addView(listScroll, LinearLayout.LayoutParams(listWidth, ViewGroup.LayoutParams.MATCH_PARENT))
+            body.addView(View(activity).apply { setBackgroundColor(0xFF2C2C2E.toInt()) },
+                LinearLayout.LayoutParams(ui.dp(1), ViewGroup.LayoutParams.MATCH_PARENT))
+            body.addView(detailScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            listScroll.visibility = View.VISIBLE
+            detailScroll.visibility = View.VISIBLE
+        } else {
+            body.addView(listScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            body.addView(detailScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    // ------------------------------------------------------------------------------ the list
+
+    private fun renderList(content: LinearLayout, store: KeyboardLayoutStore) {
+        content.removeAllViews()
+        val activeId = store.getActiveId()
+        val landscape = isLandscape()
         ui.section(content, str(R.string.layout_section_layouts))
-        // Landscape (over a stream): collapsed cards in a grid; an open card spans the width.
-        val columns = gridColumns()
-        var row: LinearLayout? = null
-        fun closeRow() {
-            val r = row ?: return
-            while (r.childCount < columns) r.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f).apply { marginStart = ui.dp(8) })
-            row = null
+        for (profile in store.list()) {
+            // In landscape the detail area shows the selection; in portrait no row is "selected".
+            val selected = landscape && mode == Mode.DETAIL && profile.id == selectedId
+            val row = ui.panel(content, clickable = true)
+            if (selected) row.background = selectedBackground()
+            row.setOnClickListener { select(profile.id) }
+            val line = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            store.elements(profile.id)?.let { elements ->
+                line.addView(LayoutPreview.PreviewView(activity, LayoutPreview.boxes(elements)),
+                    LinearLayout.LayoutParams(ui.dp(THUMB_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = ui.dp(10) })
+            }
+            val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(ui.text(profile.name, ui.titleSize, ui.textPrimary, bold = true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            if (profile.id == activeId) {
+                texts.addView(ui.text(str(R.string.layout_badge_in_use), 11f, IN_USE_COLOR, bold = true))
+            }
+            texts.addView(ui.text(summaryOf(store, profile), 11f, ui.textSecondary).apply { maxLines = 2 })
+            line.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (!landscape) line.addView(ui.text("›", 20f, ui.textSecondary))
+            row.addView(line)
         }
-        for (profile in profiles) {
-            if (columns == 1 || profile.id == expandedId) {
-                closeRow()
-                renderProfile(content, store, profile, profile.id == activeId, profiles.size > 1)
-                continue
-            }
-            val r = row ?: LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }.also {
-                content.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                row = it
-            }
-            renderProfile(r, store, profile, profile.id == activeId, profiles.size > 1)
-            val card = r.getChildAt(r.childCount - 1)
-            card.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                if (r.childCount > 1) marginStart = ui.dp(8)
-                bottomMargin = ui.dp(6)
-            }
-            if (r.childCount == columns) row = null
-        }
-        closeRow()
+    }
 
-        ui.section(content, str(R.string.layout_section_files))
-        val files = ui.panel(content)
-        ui.helper(files, str(R.string.layout_files_help), topMarginDp = 0)
-        val fileButtons = ui.buttonRow(files)
-        ui.button(fileButtons, str(R.string.layout_import_file), PageUi.ButtonStyle.PRIMARY, topMarginDp = 0) { pickImport() }
-        if (activeId != null) {
-            ui.button(fileButtons, str(R.string.layout_export_active), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) { pickExport(activeId) }
-        }
-        ui.fitRow(fileButtons)
+    private fun select(id: String) {
+        selectedId = id
+        mode = Mode.DETAIL
+        pendingImport = null
+        portraitShowsList = false
+        render()
+        if (!isLandscape()) detailScroll.post { detailScroll.scrollTo(0, 0) }
+    }
 
-        page.scroll.post { page.scroll.scrollTo(0, scrollY) }
+    private fun selectedBackground() = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = ui.dp(14).toFloat()
+        setColor(0xFF2C2C2E.toInt())
+        setStroke(ui.dp(2), 0xFFE5E5EA.toInt())
+    }
+
+    // ------------------------------------------------------------------------------ the detail area
+
+    private fun renderDetailArea(content: LinearLayout, store: KeyboardLayoutStore) {
+        content.removeAllViews()
+        when (mode) {
+            Mode.NEW -> renderNew(content)
+            Mode.IMPORT -> pendingImport?.let { renderImport(content, it) } ?: run { mode = Mode.DETAIL; renderDetailArea(content, store) }
+            Mode.DETAIL -> {
+                val profile = selectedId?.let { store.get(it) } ?: return
+                val profiles = store.list()
+                renderDetail(content, store, profile, profile.id == store.getActiveId(), profiles.size > 1)
+            }
+        }
     }
 
     private fun renderNew(content: LinearLayout) {
@@ -180,9 +261,8 @@ class KeyboardLayoutPage(
         ui.button(buttons, str(R.string.layout_new_copy), PageUi.ButtonStyle.PRIMARY, topMarginDp = 0) { createNew(copy = true, field) }
         ui.button(buttons, str(R.string.layout_new_blank), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) { createNew(copy = false, field) }
         ui.button(buttons, str(android.R.string.cancel), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) {
-            newPanelOpen = false
-            newName = null
-            render()
+            hideKeyboard(field)
+            showDetail()
         }
         ui.fitRow(buttons)
     }
@@ -197,82 +277,57 @@ class KeyboardLayoutPage(
                 R.plurals.layout_import_skipped, pending.parsed.skipped, pending.parsed.skipped)
         }
         ui.helper(panel, summary, topMarginDp = 6)
+        // What the file holds, before anything is replaced.
+        panel.addView(LayoutPreview.PreviewView(activity, LayoutPreview.boxes(pending.parsed.elements)),
+            LinearLayout.LayoutParams(ui.dp(LARGE_PREVIEW_MAX_DP), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(8) })
         val field = ui.field(panel, str(R.string.layout_field_name), str(R.string.layout_name_default_new), pending.name)
         field.onChange { pending.name = it }
         ui.button(panel, str(R.string.layout_import_as_new), PageUi.ButtonStyle.PRIMARY, topMarginDp = 16) {
             doImport(pending, ImportMode.AS_NEW)
         }
         val activeName = store().getActive()?.name ?: ""
-        ui.button(panel, str(R.string.layout_import_replace, activeName), PageUi.ButtonStyle.SECONDARY) {
+        val others = ui.buttonRow(panel, topMarginDp = 8)
+        ui.button(others, str(R.string.layout_import_replace, activeName), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) {
             confirm(str(R.string.layout_import_replace_confirm_title), str(R.string.layout_import_replace_confirm_message, activeName),
                 str(R.string.layout_import_replace_confirm)) { doImport(pending, ImportMode.REPLACE_ACTIVE) }
         }
-        ui.button(panel, str(R.string.layout_import_append, activeName), PageUi.ButtonStyle.SECONDARY) {
+        ui.button(others, str(R.string.layout_import_append, activeName), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) {
             doImport(pending, ImportMode.APPEND_TO_ACTIVE)
         }
-        ui.button(panel, str(android.R.string.cancel), PageUi.ButtonStyle.SECONDARY) {
-            pendingImport = null
-            render()
-        }
+        ui.fitRow(others)
+        ui.button(panel, str(android.R.string.cancel), PageUi.ButtonStyle.SECONDARY, topMarginDp = 8) { showDetail() }
     }
 
-    private fun renderProfile(content: LinearLayout, store: KeyboardLayoutStore, profile: KeyboardLayoutStore.Profile,
-                              isActive: Boolean, canDelete: Boolean) {
-        val card = ui.panel(content, clickable = true)
-        card.setOnClickListener {
-            expandedId = if (expandedId == profile.id) null else profile.id
-            render()
-        }
-        val expanded = expandedId == profile.id
-        val boxes = store.elements(profile.id)?.let { LayoutPreview.boxes(it) }
-
-        // Thumbnail on the left, name and summary on the right.
-        val row = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        if (boxes != null && !expanded) {
-            row.addView(LayoutPreview.PreviewView(activity, boxes), LinearLayout.LayoutParams(ui.dp(THUMB_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = ui.dp(12)
-            })
-        }
-        val texts = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private fun renderDetail(content: LinearLayout, store: KeyboardLayoutStore, profile: KeyboardLayoutStore.Profile,
+                             isActive: Boolean, canDelete: Boolean) {
+        val panel = ui.panel(content)
         val header = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(ui.text(profile.name, ui.titleSize, ui.textPrimary, bold = true).apply { maxLines = 1 },
+        header.addView(ui.text(profile.name, ui.titleSize + 1f, ui.textPrimary, bold = true).apply { maxLines = 1 },
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (isActive) header.addView(ui.text(str(R.string.layout_badge_in_use), 11f, ui.textSecondary, bold = true))
-        texts.addView(header)
-        ui.helper(texts, summaryOf(store, profile), topMarginDp = 4)
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(row)
+        if (isActive) header.addView(ui.text(str(R.string.layout_badge_in_use), 12f, IN_USE_COLOR, bold = true))
+        panel.addView(header)
+        ui.helper(panel, summaryOf(store, profile), topMarginDp = 2)
 
-        if (!expanded) return
-        // The expanded part is not a click target: taps on its padding must not collapse the card.
-        // Landscape: the large preview on the left, the actions beside it.
-        val wide = isLandscape()
-        val body = LinearLayout(activity).apply {
-            orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            isClickable = true
-        }
-        card.addView(body)
-        val screenWidth = activity.resources.displayMetrics.widthPixels
-        if (boxes != null) {
-            val previewWidth = if (wide) minOf(ui.dp(LARGE_PREVIEW_MAX_DP), (screenWidth * 0.42f).toInt())
-                else minOf(ui.dp(LARGE_PREVIEW_MAX_DP), screenWidth - ui.dp(60))
-            body.addView(LayoutPreview.PreviewView(activity, boxes), LinearLayout.LayoutParams(previewWidth, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = ui.dp(10)
-                if (wide) marginEnd = ui.dp(14) else gravity = Gravity.CENTER_HORIZONTAL
+        store.elements(profile.id)?.let { elements ->
+            // Landscape: kept to about 40% of the height, so the actions stay on screen.
+            val previewWidth = if (isLandscape()) (activity.resources.displayMetrics.widthPixels * 0.38f).toInt()
+                else ViewGroup.LayoutParams.MATCH_PARENT
+            panel.addView(LayoutPreview.PreviewView(activity, LayoutPreview.boxes(elements)), LinearLayout.LayoutParams(
+                previewWidth, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = ui.dp(8)
+                gravity = Gravity.CENTER_HORIZONTAL
             })
         }
-        val details = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(details, if (wide) LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            else LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val actions = ui.buttonRow(details, topMarginDp = if (wide) 10 else 12)
-        if (!isActive) ui.button(actions, str(R.string.layout_action_use), PageUi.ButtonStyle.PRIMARY, topMarginDp = 0) { use(profile) }
+        // The same buttons in the same places whether or not the layout is in use.
+        val actions = ui.buttonRow(panel, topMarginDp = 10)
+        val use = ui.button(actions, str(if (isActive) R.string.layout_badge_in_use else R.string.layout_action_use),
+            PageUi.ButtonStyle.PRIMARY, topMarginDp = 0) { use(profile) }
+        if (isActive) disable(use)
         ui.button(actions, str(R.string.layout_duplicate), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) { duplicate(profile) }
         ui.button(actions, str(R.string.layout_export_file), PageUi.ButtonStyle.SECONDARY, topMarginDp = 0) { pickExport(profile.id) }
         ui.fitRow(actions)
@@ -282,7 +337,7 @@ class KeyboardLayoutPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
         }
-        details.addView(nameRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        panel.addView(nameRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val nameColumn = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         nameRow.addView(nameColumn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val nameField = ui.field(nameColumn, str(R.string.layout_field_name), str(R.string.layout_name_default_new),
@@ -296,36 +351,32 @@ class KeyboardLayoutPage(
         }
         save.setPadding(ui.dp(14), 0, ui.dp(14), 0)
 
-        renderBindings(details, store, profile)
+        val auto = ui.panel(content)
+        renderBindings(auto, store, profile)
 
-        if (isActive || canDelete) {
-            val danger = ui.buttonRow(details, topMarginDp = 14)
-            if (isActive) {
-                ui.button(danger, str(R.string.layout_clear), PageUi.ButtonStyle.DANGER, topMarginDp = 0) {
-                    confirm(str(R.string.layout_clear_confirm_title), str(R.string.layout_clear_confirm_message, profile.name),
-                        str(R.string.layout_clear)) { clear(profile) }
-                }
-            }
-            if (canDelete) {
-                ui.button(danger, str(R.string.layout_action_delete), PageUi.ButtonStyle.DANGER, topMarginDp = 0) {
-                    confirm(str(R.string.layout_delete_confirm_title), str(R.string.layout_delete_confirm_message, profile.name),
-                        str(R.string.layout_action_delete)) { delete(profile) }
-                }
-            }
-            ui.fitRow(danger)
+        // Clearing works on the layout in use only; both stay in place, greyed out when not possible.
+        val danger = ui.buttonRow(content, topMarginDp = 2)
+        val clear = ui.button(danger, str(R.string.layout_clear), PageUi.ButtonStyle.DANGER, topMarginDp = 0) {
+            confirm(str(R.string.layout_clear_confirm_title), str(R.string.layout_clear_confirm_message, profile.name),
+                str(R.string.layout_clear)) { clear(profile) }
         }
+        if (!isActive) disable(clear)
+        val delete = ui.button(danger, str(R.string.layout_action_delete), PageUi.ButtonStyle.DANGER, topMarginDp = 0) {
+            confirm(str(R.string.layout_delete_confirm_title), str(R.string.layout_delete_confirm_message, profile.name),
+                str(R.string.layout_action_delete)) { delete(profile) }
+        }
+        if (!canDelete) disable(delete)
+        ui.fitRow(danger)
+    }
+
+    private fun disable(button: View) {
+        button.isEnabled = false
+        button.alpha = 0.45f
     }
 
     private fun isLandscape(): Boolean {
         val m = activity.resources.displayMetrics
         return m.widthPixels > m.heightPixels
-    }
-
-    /** Columns of collapsed cards: one in portrait, about one per 300dp in landscape. */
-    private fun gridColumns(): Int {
-        if (!isLandscape()) return 1
-        val m = activity.resources.displayMetrics
-        return (m.widthPixels / m.density / 300f).toInt().coerceIn(2, 4)
     }
 
     /** "12 buttons · default · this computer · 2 apps" */
@@ -437,7 +488,7 @@ class KeyboardLayoutPage(
         val copy = store().duplicate(profile.id, str(R.string.layout_name_default_copy, profile.name), workingCopy())
         if (copy != null) {
             toast(str(R.string.layout_created, copy.name))
-            expandedId = copy.id
+            selectedId = copy.id
         }
         render()
     }
@@ -451,9 +502,9 @@ class KeyboardLayoutPage(
             store.createBlank(name).also { store.switchTo(it.id, workingCopy()) }
         }
         hideKeyboard(field)
-        newPanelOpen = false
+        mode = Mode.DETAIL
         newName = null
-        expandedId = created.id
+        selectedId = created.id
         toast(str(R.string.layout_created, created.name))
         changedActive()
         render()
@@ -476,7 +527,7 @@ class KeyboardLayoutPage(
         if (store.delete(profile.id, workingCopy())) {
             toast(str(R.string.layout_deleted, profile.name))
             draftNames.remove(profile.id)
-            if (expandedId == profile.id) expandedId = null
+            if (selectedId == profile.id) selectedId = store.getActiveId()
             if (wasActive) changedActive()
         } else {
             toast(str(R.string.layout_cannot_delete_last))
@@ -492,7 +543,8 @@ class KeyboardLayoutPage(
             return
         }
         pendingImport = null
-        expandedId = result.profile.id
+        this.mode = Mode.DETAIL
+        selectedId = result.profile.id
         when (mode) {
             ImportMode.AS_NEW -> toast(str(R.string.layout_imported_new, result.profile.name))
             ImportMode.REPLACE_ACTIVE -> toast(str(R.string.layout_imported_replace, result.profile.name))
@@ -562,9 +614,10 @@ class KeyboardLayoutPage(
         }
         val fileName = displayName(uri) ?: str(R.string.layout_unnamed_file)
         pendingImport = PendingImport(text, fileName, parsed, fileName.substringBeforeLast('.').ifBlank { fileName })
-        newPanelOpen = false
+        mode = Mode.IMPORT
+        portraitShowsList = false
         render()
-        page.scroll.post { page.scroll.smoothScrollTo(0, 0) }
+        detailScroll.post { detailScroll.scrollTo(0, 0) }
     }
 
     private fun onExportPicked(uri: Uri) {
@@ -659,8 +712,9 @@ class KeyboardLayoutPage(
         const val REQUEST_IMPORT = 0x4C01
         const val REQUEST_EXPORT = 0x4C02
         private const val MAX_FILE_BYTES = 8 * 1024 * 1024
-        private const val THUMB_WIDTH_DP = 120
-        private const val LARGE_PREVIEW_MAX_DP = 420
+        private const val THUMB_WIDTH_DP = 96
+        private const val LARGE_PREVIEW_MAX_DP = 320
+        private const val IN_USE_COLOR = 0xFF30D158.toInt()
 
         /** A UTF-8 byte-order mark some editors put at the start of text files. */
         private val BOM = 0xFEFF.toChar().toString()

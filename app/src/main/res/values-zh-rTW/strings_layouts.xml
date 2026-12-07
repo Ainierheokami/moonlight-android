@@ -6,10 +6,7 @@
     <string name="layout_page_in_use">正在使用：%1$s</string>
     <string name="layout_badge_in_use">使用中</string>
     <string name="layout_section_layouts">佈局</string>
-    <string name="layout_section_files">佈局檔案</string>
-    <string name="layout_files_help">匯入本機或其他裝置匯出的佈局檔案，或把佈局儲存為檔案。</string>
     <string name="layout_import_file">匯入檔案</string>
-    <string name="layout_export_active">匯出目前</string>
     <string name="layout_field_name">名稱</string>
     <string name="layout_new_help">複製螢幕上現有的按鍵，或從空白開始。新增後立即使用。</string>
     <string name="layout_save_name">儲存</string>

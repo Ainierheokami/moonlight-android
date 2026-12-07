@@ -314,4 +314,33 @@ open class PageUi(protected val activity: Activity, val compact: Boolean = false
             }
         }
     }
+
+    /** Another toolbar button, placed before the page's own action. */
+    fun toolbarButton(page: Page, label: CharSequence, style: ButtonStyle, onClick: () -> Unit): Button {
+        val toolbar = (page.root as ViewGroup).getChildAt(0) as LinearLayout
+        val button = Button(context).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            stateListAnimator = null
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(dp(14), 0, dp(14), 0)
+            if (style == ButtonStyle.PRIMARY) {
+                setBackgroundResource(R.drawable.add_pc_primary_button_background)
+                setTextColor(ContextCompat.getColor(context, R.color.menu_on_accent))
+            } else {
+                setBackgroundResource(R.drawable.modern_dialog_secondary_button_background)
+                setTextColor(textPrimary)
+            }
+            setOnClickListener { onClick() }
+        }
+        val hasAction = toolbar.childCount > 2
+        toolbar.addView(button, if (hasAction) toolbar.childCount - 1 else toolbar.childCount,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(if (compact) 32 else 40)).apply { marginEnd = dp(8) })
+        return button
+    }
 }
