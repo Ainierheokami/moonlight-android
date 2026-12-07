@@ -179,6 +179,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     public VirtualKeyboard virtualKeyboard;
 
     private PreferenceConfiguration prefConfig;
+    // Foundation Sunshine (基地版) microphone; does nothing with other hosts.
+    private final com.limelight.heokami.mic.FoundationMicrophone foundationMicrophone =
+            new com.limelight.heokami.mic.FoundationMicrophone(this);
     private SharedPreferences tombstonePrefs;
 
     private NvConnection conn;
@@ -901,6 +904,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 prefConfig.hostDisplay.getDisplayId(), prefConfig.forceResumeCurrentSession, false);
         screenshotCaptureRequested = false;
         controllerHandler = new ControllerHandler(this, conn, this, prefConfig);
+        // Foundation Sunshine DualSense output (0x5515) goes to whichever handler is current.
+        com.limelight.nvstream.jni.MoonBridge.ds5OutputListener = body -> {
+            ControllerHandler handler = controllerHandler;
+            if (handler != null) {
+                handler.handleDs5Output(body);
+            }
+        };
         keyboardTranslator = new KeyboardTranslator();
 
         InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
@@ -1594,6 +1604,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     @Override
     protected void onDestroy() {
+        com.limelight.nvstream.jni.MoonBridge.ds5OutputListener = null;
         if (easyTierStreamAddress != null) {
             com.limelight.heokami.easytier.EasyTierHosts.onStreamEnded(easyTierStreamAddress);
             easyTierStreamAddress = null;
@@ -1679,6 +1690,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             // 完全停止连接
             if (conn != null) {
                 stopClipboardSync();
+                foundationMicrophone.stop();
                 Log.i("MoonReconnect", "[Game] suspendConnection: conn.stop()");
                 conn.stop();
             }
@@ -3827,7 +3839,22 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         touchTestPanel.show();
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @androidx.annotation.NonNull String[] permissions, @androidx.annotation.NonNull int[] grantResults) {
+        boolean granted = grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if (foundationMicrophone.onPermissionResult(requestCode, granted)) {
+            return;
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    /** The Foundation microphone for the stream menu. */
+    public com.limelight.heokami.mic.FoundationMicrophone getFoundationMicrophone() {
+        return foundationMicrophone;
+    }
+
     private void stopConnection() {
+        foundationMicrophone.stop();
         cancelReconnectRouteCheck();
         com.limelight.heokami.easytier.EasyTierHosts.onConnectionPaused();
         disconnectHandler.removeCallbacks(delayedSuspendRunnable);
@@ -4625,6 +4652,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 displayedFailureDialog = false;
                 scheduleAutomaticReconnectAttemptReset();
                 startKeepAliveServiceIfEnabled();
+                foundationMicrophone.onConnected();
 
                 if (spinner != null) {
                     spinner.dismiss();
@@ -4813,6 +4841,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             decoderRenderer.setRenderTarget(holder);
             audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
             audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
+            foundationMicrophone.prepare(prefConfig.foundationMicrophone);
+        com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
             conn.start(audioRenderer, decoderRenderer, Game.this);
         }
     }
@@ -5899,6 +5929,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         Log.i("MoonReconnect", "[Game] startConnection: conn.start");
         audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
         audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
+        foundationMicrophone.prepare(prefConfig.foundationMicrophone);
+        com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
         conn.start(audioRenderer, decoderRenderer, Game.this);
     }
 

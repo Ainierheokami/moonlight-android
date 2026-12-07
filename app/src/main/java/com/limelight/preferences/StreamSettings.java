@@ -648,6 +648,20 @@ public class StreamSettings extends Activity {
             addPreferencesFromResource(R.xml.preferences);
             retainSectionCategories(visibleSection);
 
+            // Foundation Sunshine microphone: ask for the permission as soon as it is turned on.
+            Preference micPref = findPreference(PreferenceConfiguration.FOUNDATION_MICROPHONE_PREF_STRING);
+            if (micPref != null) {
+                micPref.setOnPreferenceChangeListener((preference, newValue) -> {
+                    if (Boolean.TRUE.equals(newValue) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                            && getActivity() != null
+                            && getActivity().checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        getActivity().requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 0x4d49);
+                    }
+                    return true;
+                });
+            }
+
+
             Preference updateNowPreference = findPreference("check_for_updates");
             if (updateNowPreference != null) {
                 updateNowPreference.setSummary(getString(R.string.summary_check_for_updates,

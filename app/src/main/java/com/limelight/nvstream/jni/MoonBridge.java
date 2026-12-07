@@ -396,6 +396,29 @@ public class MoonBridge {
 
     public static native void stopConnection();
 
+    // Foundation Sunshine microphone (see heokami.mic.FoundationMicrophone)
+    public static native void setMicrophoneRequested(boolean requested);
+    public static native boolean hasMicrophoneStream();
+    public static native boolean startMicrophoneEncoder(int bitrate);
+    public static native void stopMicrophoneEncoder();
+    public static native int sendMicrophonePcm(short[] pcm);
+
+    // Foundation Sunshine DualSense output extension (0x5515), see heokami.ds5
+    public static native void setDs5OutputOffered(boolean offered);
+
+    public interface Ds5OutputListener {
+        void onDs5Output(byte[] body);
+    }
+
+    public static volatile Ds5OutputListener ds5OutputListener;
+
+    public static void bridgeClDs5Output(byte[] body) {
+        Ds5OutputListener listener = ds5OutputListener;
+        if (listener != null) {
+            listener.onDs5Output(body);
+        }
+    }
+
     public static native void interruptConnection();
 
     public static native void sendMouseMove(short deltaX, short deltaY);

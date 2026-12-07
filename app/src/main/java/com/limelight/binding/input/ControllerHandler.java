@@ -2341,20 +2341,35 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
                     // Convert the RGB components into the integer value that LightState uses
                     int argbValue = 0xFF000000 | ((r << 16) & 0xFF0000) | ((g << 8) & 0xFF00) | (b & 0xFF);
-                    LightState lightState = new LightState.Builder().setColor(argbValue).build();
-
-                    // Set the RGB value for each RGB-controllable LED on the device
-                    LightsRequest.Builder lightsRequestBuilder = new LightsRequest.Builder();
-                    for (Light light : deviceContext.inputDevice.getLightsManager().getLights()) {
-                        if (light.hasRgbControl()) {
-                            lightsRequestBuilder.addLight(light, lightState);
-                        }
-                    }
-
-                    // Apply the LED changes
-                    deviceContext.lightsSession.requestLights(lightsRequestBuilder.build());
+                    deviceContext.ds5Lights.setColor(argbValue);
+                    deviceContext.ds5Lights.apply(deviceContext.inputDevice, deviceContext.lightsSession);
                 }
             }
+        }
+    }
+
+    /**
+     * Foundation Sunshine (基地版) DualSense output (0x5515): the player number and the lightbar
+     * brightness the game set. Android exposes no mute LED, volumes or audio routing for a
+     * controller, so those fields are dropped.
+     */
+    public void handleDs5Output(byte[] body) {
+        if (stopped || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return;
+        }
+        com.limelight.heokami.ds5.Ds5Output.Fields fields = com.limelight.heokami.ds5.Ds5Output.INSTANCE.decode(body);
+        if (fields == null) {
+            return;
+        }
+        for (int i = 0; i < inputDeviceContexts.size(); i++) {
+            InputDeviceContext deviceContext = inputDeviceContexts.valueAt(i);
+            if (deviceContext.controllerNumber != fields.getController() || !deviceContext.ds5Lights.take(fields)) {
+                continue;
+            }
+            if (deviceContext.lightsSession == null) {
+                deviceContext.lightsSession = deviceContext.inputDevice.getLightsManager().openSession();
+            }
+            deviceContext.ds5Lights.apply(deviceContext.inputDevice, deviceContext.lightsSession);
         }
     }
 
@@ -2987,6 +3002,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
         public boolean hasRgbLed;
         public LightsManager.LightsSession lightsSession;
+        // Colour, brightness and player number together: a session request replaces the last one.
+        public final com.limelight.heokami.ds5.Ds5Lights ds5Lights = new com.limelight.heokami.ds5.Ds5Lights();
 
         // These are BatteryState values, not Moonlight values
         public int lastReportedBatteryStatus;
@@ -3179,7 +3196,13 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             }
 
             byte reportedType;
-            if (type != MoonBridge.LI_CTYPE_PS && sensorManager != null) {
+            if (prefConfig.gamepadAsDualSense) {
+                // Present every gamepad as a PlayStation controller, so the host (on Foundation
+                // Sunshine a native DualSense) gives games PlayStation prompts and motion.
+                reportedType = MoonBridge.LI_CTYPE_PS;
+                needsClickpadEmulation = type != MoonBridge.LI_CTYPE_PS;
+            }
+            else if (type != MoonBridge.LI_CTYPE_PS && sensorManager != null) {
                 // Override the detected controller type if we're emulating motion sensors on an Xbox controller
                 AppToast.makeText(activityContext, activityContext.getResources().getText(R.string.toast_controller_type_changed), AppToast.LENGTH_LONG).show();
                 reportedType = MoonBridge.LI_CTYPE_UNKNOWN;

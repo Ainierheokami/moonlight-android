@@ -602,6 +602,16 @@ public class GameMenuFragment extends Fragment {
             hideMenuWithAnimation();
             FloatingMouseOverlay.toggle(realGame);
         }));
+        // Foundation Sunshine (基地版) microphone: shown only while it is sending.
+        com.limelight.heokami.mic.FoundationMicrophone mic = realGame != null ? realGame.getFoundationMicrophone() : null;
+        if (mic != null && mic.isActive()) {
+            boolean muted = mic.getMuted();
+            actions.add(new GameMenuAction("foundation_mic", muted ? R.string.mic_menu_unmute : R.string.mic_menu_mute, 0, GameMenuSection.INPUT, 35, false, true, true, v -> {
+                hideMenuWithAnimation();
+                mic.setMuted(!muted);
+                AppToast.makeText(game, game.getString(muted ? R.string.mic_unmuted : R.string.mic_muted), AppToast.LENGTH_SHORT).show();
+            }));
+        }
         actions.add(new GameMenuAction("send_clipboard", R.string.game_menu_send_clipboard_content, R.drawable.ic_clipboard, GameMenuSection.INPUT, 40, false, true, true, v -> {
             hideMenuWithAnimation();
             if (realGame != null) {

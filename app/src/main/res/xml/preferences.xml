@@ -115,6 +115,11 @@
             android:title="@string/title_checkbox_host_audio"
             android:summary="@string/summary_checkbox_host_audio"
             android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="checkbox_foundation_microphone"
+            android:title="@string/mic_title"
+            android:summary="@string/mic_summary"
+            android:defaultValue="false" />
     </PreferenceCategory>
 
     <PreferenceCategory
@@ -323,6 +328,11 @@
             android:key="checkbox_gamepad_motion_fallback"
             android:title="@string/title_checkbox_gamepad_motion_fallback"
             android:summary="@string/summary_checkbox_gamepad_motion_fallback"
+            android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="checkbox_gamepad_as_dualsense"
+            android:title="@string/ds5_as_dualsense_title"
+            android:summary="@string/ds5_as_dualsense_summary"
             android:defaultValue="false" />
     </PreferenceCategory>
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Foundation Sunshine (基地版) features -->
+<resources>
+    <string name="mic_title">麥克風（基地版）</string>
+    <string name="mic_summary">把本機麥克風傳到主機，作為 Windows 的麥克風使用。需要基地版 Sunshine 並在主機開啟麥克風串流；其他主機會忽略。</string>
+    <string name="mic_host_unsupported">主機不接收麥克風（需要基地版 Sunshine 並開啟麥克風串流）</string>
+    <string name="mic_permission_denied">沒有麥克風權限，麥克風未開啟</string>
+    <string name="mic_started">麥克風已開啟（基地版）</string>
+    <string name="mic_menu_mute">麥克風靜音</string>
+    <string name="mic_menu_unmute">取消麥克風靜音</string>
+    <string name="mic_muted">麥克風已靜音</string>
+    <string name="mic_unmuted">麥克風已開啟</string>
+    <string name="ds5_as_dualsense_title">以 DualSense 身分連接手把（基地版）</string>
+    <string name="ds5_as_dualsense_summary">所有手把都按 PlayStation 手把上報；基地版 Sunshine 會在主機上建立原生 DualSense，遊戲顯示 PS 按鍵提示並可使用體感。遊戲設定的玩家指示燈和燈條亮度會顯示在支援的手把上（Android 12 以上）。</string>
+</resources>

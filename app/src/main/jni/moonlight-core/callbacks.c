@@ -39,6 +39,7 @@ static jmethodID BridgeClRumbleTriggersMethod;
 static jmethodID BridgeClSetMotionEventStateMethod;
 static jmethodID BridgeClSetControllerLEDMethod;
 static jmethodID BridgeClClipboardDataMethod;
+static jmethodID BridgeClDs5OutputMethod;
 static jbyteArray DecodedFrameBuffer;
 static jshortArray DecodedAudioBuffer;
 
@@ -104,6 +105,7 @@ Java_com_limelight_nvstream_jni_MoonBridge_init(JNIEnv *env, jclass clazz) {
     BridgeClSetMotionEventStateMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetMotionEventState", "(SBS)V");
     BridgeClSetControllerLEDMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClSetControllerLED", "(SBBB)V");
     BridgeClClipboardDataMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClClipboardData", "([B)V");
+    BridgeClDs5OutputMethod = (*env)->GetStaticMethodID(env, clazz, "bridgeClDs5Output", "([B)V");
 }
 
 int BridgeDrSetup(int videoFormat, int width, int height, int redrawRate, void* context, int drFlags) {
@@ -391,6 +393,25 @@ void BridgeClSetControllerLED(uint16_t controllerNumber, uint8_t r, uint8_t g, u
     }
 }
 
+void BridgeClDs5Output(const unsigned char* body, int length) {
+    JNIEnv* env = GetThreadEnv();
+    jbyteArray payload;
+
+    if (body == NULL || length <= 0 || length > 64) {
+        return;
+    }
+    payload = (*env)->NewByteArray(env, length);
+    if (payload == NULL) {
+        return;
+    }
+    (*env)->SetByteArrayRegion(env, payload, 0, length, (const jbyte*)body);
+    (*env)->CallStaticVoidMethod(env, GlobalBridgeClass, BridgeClDs5OutputMethod, payload);
+    (*env)->DeleteLocalRef(env, payload);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+    }
+}
+
 void BridgeClClipboardData(const char* data, int length) {
     JNIEnv* env = GetThreadEnv();
     jbyteArray payload;
@@ -452,6 +473,7 @@ static CONNECTION_LISTENER_CALLBACKS BridgeConnListenerCallbacks = {
         .setMotionEventState = BridgeClSetMotionEventState,
         .setControllerLED = BridgeClSetControllerLED,
         .clipboardData = BridgeClClipboardData,
+        .ds5Output = BridgeClDs5Output,
 };
 
 static bool
@@ -476,6 +498,9 @@ hasFastAes() {
             return true;
     }
 }
+
+extern bool MicrophoneRequested;
+extern bool Ds5OutputOffered;
 
 JNIEXPORT jint JNICALL
 Java_com_limelight_nvstream_jni_MoonBridge_startConnection(JNIEnv *env, jclass clazz,
@@ -507,7 +532,9 @@ Java_com_limelight_nvstream_jni_MoonBridge_startConnection(JNIEnv *env, jclass c
             .clientRefreshRateX100 = clientRefreshRateX100,
             .encryptionFlags = ENCFLG_AUDIO,
             .colorSpace = colorSpace,
-            .colorRange = colorRange
+            .colorRange = colorRange,
+            .enableMicrophone = MicrophoneRequested,
+            .offerDs5Output = Ds5OutputOffered
     };
 
     jbyte* riAesKeyBuf = (*env)->GetByteArrayElements(env, riAesKey, NULL);

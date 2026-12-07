@@ -16,6 +16,7 @@ LOCAL_SRC_FILES := moonlight-common-c/src/AudioStream.c \
                    moonlight-common-c/src/FakeCallbacks.c \
                    moonlight-common-c/src/InputStream.c \
                    moonlight-common-c/src/LinkedBlockingQueue.c \
+                   moonlight-common-c/src/MicrophoneStream.c \
                    moonlight-common-c/src/Misc.c \
                    moonlight-common-c/src/Platform.c \
                    moonlight-common-c/src/PlatformCrypto.c \
@@ -39,6 +40,7 @@ LOCAL_SRC_FILES := moonlight-common-c/src/AudioStream.c \
                    moonlight-common-c/enet/unix.c \
                    moonlight-common-c/enet/win32.c \
                    simplejni.c \
+                   microphone_jni.c \
                    callbacks.c \
                    minisdl.c \
 
