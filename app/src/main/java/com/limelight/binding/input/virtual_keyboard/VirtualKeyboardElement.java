@@ -293,9 +293,7 @@ public abstract class VirtualKeyboardElement extends View {
     protected void actionEnableSettings() {
         currentMode = Mode.Settings;
         Context context = getContext();
-        VirtualKeyboardMenu virtualKeyboardMenu = new VirtualKeyboardMenu(context, virtualKeyboard);
-        virtualKeyboardMenu.setElement(this);
-        virtualKeyboardMenu.setButtonDialog();
+        new com.limelight.heokami.editor.ButtonEditor(context, virtualKeyboard, this, null).show();
     }
 
     protected void actionCancel() {
