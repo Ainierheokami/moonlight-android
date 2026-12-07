@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The backup and restore page (heokami/backup). -->
+<resources>
+    <string name="pref_backup_restore_title">備份或還原</string>
+    <string name="pref_backup_restore_summary">設定、已儲存的電腦和鍵盤佈局。設定密碼後還包含配對憑證，換裝置無需重新配對。</string>
+    <string name="backup_page_subtitle">設定、電腦、鍵盤佈局與配對</string>
+    <string name="backup_section_backup">備份</string>
+    <string name="backup_help">把設定、已儲存的電腦和鍵盤佈局儲存到一個檔案。</string>
+    <string name="backup_password_label">備份密碼（選填）</string>
+    <string name="backup_password_optional">設定密碼後，備份會包含以此密碼加密的配對憑證，還原到其他裝置後無需重新配對。不設密碼則還原後需要重新配對電腦。</string>
+    <string name="backup_action_save">備份到檔案</string>
+    <string name="backup_saved_with_credentials">已儲存 %1$s，包含配對憑證</string>
+    <string name="backup_saved_settings_only">已儲存 %1$s，不含配對憑證</string>
+    <string name="restore_section">還原</string>
+    <string name="restore_help">還原會以備份中的內容取代目前的設定、電腦和鍵盤佈局。選好檔案後會先顯示其中的內容，確認還原前不會有任何變更。</string>
+    <string name="restore_pick">選擇備份檔案</string>
+    <string name="restore_pick_other">選擇其他檔案</string>
+    <string name="restore_password_label">備份密碼</string>
+    <string name="restore_backup_time">備份於 %1$s</string>
+    <string name="restore_has_settings">設定</string>
+    <string name="restore_has_layouts">鍵盤佈局</string>
+    <string name="restore_has_credentials_password">配對憑證（需要密碼）</string>
+    <string name="restore_has_credentials">配對憑證</string>
+    <string name="restore_no_credentials">不含配對憑證</string>
+    <string name="restore_action_all">全部還原</string>
+    <string name="restore_password_empty">請輸入備份密碼，或選擇「僅還原設定」</string>
+    <string name="restore_settings_only_note">配對憑證沒有還原，需要重新配對電腦。</string>
+    <string name="restore_restart_help">重新啟動應用程式後，還原的內容才會全部生效。</string>
+    <string name="restore_restart_now">立即重新啟動</string>
+    <plurals name="restore_computers">
+        <item quantity="other">%d 台電腦</item>
+    </plurals>
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The backup and restore page (heokami/backup). -->
+<resources>
+    <string name="pref_backup_restore_title">Back up or restore</string>
+    <string name="pref_backup_restore_summary">Settings, saved computers and keyboard layouts. With a password, also the pairing, so a new device needs no pairing.</string>
+    <string name="backup_page_subtitle">Settings, computers, layouts and pairing</string>
+    <string name="backup_section_backup">Back up</string>
+    <string name="backup_help">Saves the settings, the saved computers and the keyboard layouts to a file.</string>
+    <string name="backup_password_label">Backup password (optional)</string>
+    <string name="backup_password_optional">With a password, the backup also holds the pairing credentials, encrypted with it, so a restored device does not need to pair again. Without one, the computers must be paired again after restoring.</string>
+    <string name="backup_action_save">Back up to a file</string>
+    <string name="backup_saved_with_credentials">Saved %1$s, with the pairing credentials</string>
+    <string name="backup_saved_settings_only">Saved %1$s, without the pairing credentials</string>
+    <string name="restore_section">Restore</string>
+    <string name="restore_help">Restoring replaces the current settings, computers and keyboard layouts with the backup’s. The file is checked first; nothing changes until you choose to restore.</string>
+    <string name="restore_pick">Choose a backup file</string>
+    <string name="restore_pick_other">Choose another file</string>
+    <string name="restore_password_label">Backup password</string>
+    <string name="restore_backup_time">Backed up %1$s</string>
+    <string name="restore_has_settings">settings</string>
+    <string name="restore_has_layouts">keyboard layouts</string>
+    <string name="restore_has_credentials_password">pairing credentials (password needed)</string>
+    <string name="restore_has_credentials">pairing credentials</string>
+    <string name="restore_no_credentials">no pairing credentials</string>
+    <string name="restore_action_all">Restore everything</string>
+    <string name="restore_password_empty">Enter the backup password, or choose “Settings only”</string>
+    <string name="restore_settings_only_note">The pairing credentials were not restored: pair the computers again.</string>
+    <string name="restore_restart_help">Restart the app so everything restored is used.</string>
+    <string name="restore_restart_now">Restart now</string>
+    <plurals name="restore_computers">
+        <item quantity="one">%d computer</item>
+        <item quantity="other">%d computers</item>
+    </plurals>
+</resources>

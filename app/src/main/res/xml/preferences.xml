@@ -605,13 +605,8 @@
     <PreferenceCategory
         android:key="category_backup_restore"
         android:title="@string/category_backup_restore">
-        <com.limelight.heokami.pref.SaveSystemSettingsPreference
-            android:title="@string/title_backup_system_settings"
-            android:summary="@string/summary_backup_system_settings"
-            />
-        <com.limelight.heokami.pref.LoadSystemSettingsPreference
-            android:title="@string/title_restore_system_settings"
-            android:summary="@string/summary_restore_system_settings"
-            />
+        <com.limelight.heokami.pref.BackupRestorePreference
+            android:title="@string/pref_backup_restore_title"
+            android:summary="@string/pref_backup_restore_summary" />
     </PreferenceCategory>
 </PreferenceScreen>

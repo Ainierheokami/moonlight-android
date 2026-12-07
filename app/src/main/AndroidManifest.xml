@@ -207,6 +207,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity
+            android:name=".heokami.backup.BackupRestoreActivity"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:label="@string/category_backup_restore" />
+        <activity
             android:name=".heokami.layout.KeyboardLayoutActivity"
             android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
@@ -242,16 +248,6 @@
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection">
             <meta-data android:name="WindowManagerPreference:FreeformWindowSize" android:value="system-default" />
             <meta-data android:name="WindowManagerPreference:FreeformWindowOrientation" android:value="landscape" />
-        </activity>
-        <activity
-            android:name=".heokami.activity.SaveSystemSettingsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
-            android:theme="@style/Theme.AppCompat.Dialog">
-        </activity>
-        <activity
-            android:name=".heokami.activity.LoadSystemSettingsActivity"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
-            android:theme="@style/Theme.AppCompat.Dialog">
         </activity>
     </application>
 

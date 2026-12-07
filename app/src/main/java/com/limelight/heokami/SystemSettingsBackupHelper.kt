@@ -262,7 +262,18 @@ object SystemSettingsBackupHelper {
 
     enum class RestoreResult { CREDENTIALS_RESTORED, PREFERENCES_ONLY }
 
-    class BackupInfo(val needsPassword: Boolean, val hasLegacyCredentials: Boolean)
+    /** What a backup file holds, read without changing anything. */
+    class BackupInfo(
+        /** Pairing credentials encrypted with a backup password. */
+        val needsPassword: Boolean,
+        /** Pairing credentials in the old device-bound format. */
+        val hasLegacyCredentials: Boolean,
+        /** When it was made (milliseconds), if the file says. */
+        val backupTime: Long? = null,
+        val hasSettings: Boolean = false,
+        val computerCount: Int = 0,
+        val hasLayouts: Boolean = false,
+    )
 
     private class Credentials(val uniqueId: String, val certPem: String, val keyBytes: ByteArray)
 
@@ -273,9 +284,14 @@ object SystemSettingsBackupHelper {
             if (!root.has("preferences") && !root.has("computers")) {
                 throw InvalidBackupException("Not a Moonlight backup file")
             }
+            val time = root.optJSONObject("metadata")?.optLong("backup_time", 0L) ?: 0L
             return BackupInfo(
                 needsPassword = root.has("credentials_enc"),
-                hasLegacyCredentials = root.has("credentials")
+                hasLegacyCredentials = root.has("credentials"),
+                backupTime = if (time > 0) time else null,
+                hasSettings = root.has("preferences"),
+                computerCount = root.optJSONArray("computers")?.length() ?: 0,
+                hasLayouts = root.has("layout_profiles"),
             )
         } catch (e: org.json.JSONException) {
             throw InvalidBackupException("Not a valid backup file", e)

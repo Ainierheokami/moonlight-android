@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The backup and restore page (heokami/backup). -->
+<resources>
+    <string name="pref_backup_restore_title">备份或还原</string>
+    <string name="pref_backup_restore_summary">设置、已保存的电脑和键盘布局。设置密码后还包含配对凭据，换设备无需重新配对。</string>
+    <string name="backup_page_subtitle">设置、电脑、键盘布局与配对</string>
+    <string name="backup_section_backup">备份</string>
+    <string name="backup_help">把设置、已保存的电脑和键盘布局保存到一个文件。</string>
+    <string name="backup_password_label">备份密码（可选）</string>
+    <string name="backup_password_optional">设置密码后，备份会包含用这个密码加密的配对凭据，还原到其他设备后无需重新配对。不设密码则还原后需要重新配对电脑。</string>
+    <string name="backup_action_save">备份到文件</string>
+    <string name="backup_saved_with_credentials">已保存 %1$s，包含配对凭据</string>
+    <string name="backup_saved_settings_only">已保存 %1$s，不含配对凭据</string>
+    <string name="restore_section">还原</string>
+    <string name="restore_help">还原会用备份中的内容替换当前的设置、电脑和键盘布局。选好文件后会先显示其中的内容，确认还原前不会有任何改动。</string>
+    <string name="restore_pick">选择备份文件</string>
+    <string name="restore_pick_other">选择其他文件</string>
+    <string name="restore_password_label">备份密码</string>
+    <string name="restore_backup_time">备份于 %1$s</string>
+    <string name="restore_has_settings">设置</string>
+    <string name="restore_has_layouts">键盘布局</string>
+    <string name="restore_has_credentials_password">配对凭据（需要密码）</string>
+    <string name="restore_has_credentials">配对凭据</string>
+    <string name="restore_no_credentials">不含配对凭据</string>
+    <string name="restore_action_all">全部还原</string>
+    <string name="restore_password_empty">请输入备份密码，或选择“仅还原设置”</string>
+    <string name="restore_settings_only_note">配对凭据没有还原，需要重新配对电脑。</string>
+    <string name="restore_restart_help">重启应用后，还原的内容才会全部生效。</string>
+    <string name="restore_restart_now">立即重启</string>
+    <plurals name="restore_computers">
+        <item quantity="other">%d 台电脑</item>
+    </plurals>
+</resources>
