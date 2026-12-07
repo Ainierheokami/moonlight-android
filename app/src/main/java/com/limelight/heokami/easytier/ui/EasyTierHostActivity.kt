@@ -1,5 +1,6 @@
 package com.limelight.heokami.easytier.ui
 
+import com.limelight.heokami.ui.PageUi
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Context
@@ -48,7 +49,7 @@ class EasyTierHostActivity : Activity() {
     }
 
     private lateinit var ui: EasyTierUi
-    private lateinit var page: EasyTierUi.Page
+    private lateinit var page: PageUi.Page
 
     private var hostUuid: String? = null
     private var hostName: String? = null
@@ -187,9 +188,9 @@ class EasyTierHostActivity : Activity() {
         ui.helper(address, getString(R.string.easytier_helper_http_port))
 
         ui.button(content, getString(if (isNewHost) R.string.easytier_add_host_button else R.string.easytier_save),
-            EasyTierUi.ButtonStyle.PRIMARY, topMarginDp = 22) { save() }
+            PageUi.ButtonStyle.PRIMARY, topMarginDp = 22) { save() }
         if (existing != null) {
-            ui.button(content, getString(R.string.easytier_unbind), EasyTierUi.ButtonStyle.DANGER) { confirmUnbind() }
+            ui.button(content, getString(R.string.easytier_unbind), PageUi.ButtonStyle.DANGER) { confirmUnbind() }
         }
     }
 
@@ -199,7 +200,7 @@ class EasyTierHostActivity : Activity() {
         if (networks.isEmpty()) {
             val empty = ui.panel(networksPanel)
             empty.addView(ui.text(getString(R.string.easytier_no_networks), 13f, ui.textSecondary))
-            ui.button(empty, getString(R.string.easytier_new_network), EasyTierUi.ButtonStyle.SECONDARY, topMarginDp = 12) {
+            ui.button(empty, getString(R.string.easytier_new_network), PageUi.ButtonStyle.SECONDARY, topMarginDp = 12) {
                 startActivity(Intent(this, EasyTierNetworkActivity::class.java))
             }
             return
@@ -238,7 +239,7 @@ class EasyTierHostActivity : Activity() {
         val state = EasyTierRuntime.state(networkId)
         if (state == null || state.phase == EasyTierRuntime.Phase.FAILED) {
             ui.helper(nodesPanel, getString(R.string.easytier_nodes_need_running), topMarginDp = 12)
-            ui.button(nodesPanel, getString(R.string.easytier_start_to_list), EasyTierUi.ButtonStyle.SECONDARY, topMarginDp = 8) {
+            ui.button(nodesPanel, getString(R.string.easytier_start_to_list), PageUi.ButtonStyle.SECONDARY, topMarginDp = 8) {
                 EasyTierRuntime.start(this, networkId, onDemand = false)
             }
             return

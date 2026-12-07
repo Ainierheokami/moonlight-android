@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard layouts page (heokami/layout). -->
+<resources>
+    <string name="virtual_keyboard_menu_layouts">按鍵佈局…</string>
+    <string name="layout_page_new">新增</string>
+    <string name="layout_page_in_use">正在使用：%1$s</string>
+    <string name="layout_badge_in_use">使用中</string>
+    <string name="layout_section_layouts">佈局</string>
+    <string name="layout_section_files">佈局檔案</string>
+    <string name="layout_files_help">匯入本機或其他裝置匯出的佈局檔案，或把佈局儲存為檔案。</string>
+    <string name="layout_import_file">從檔案匯入</string>
+    <string name="layout_export_active">匯出正在使用的佈局</string>
+    <string name="layout_field_name">名稱</string>
+    <string name="layout_new_help">複製螢幕上現有的按鍵，或從空白開始。新增後立即使用。</string>
+    <string name="layout_save_name">儲存名稱</string>
+    <string name="layout_duplicate">複製為新佈局</string>
+    <string name="layout_export_file">匯出到檔案</string>
+    <string name="layout_clear">清空所有按鍵</string>
+    <string name="layout_clear_confirm_title">清空所有按鍵？</string>
+    <string name="layout_clear_confirm_message">「%1$s」的所有按鍵都會被刪除，佈局本身保留。</string>
+    <string name="layout_unreadable">無法讀取</string>
+    <string name="layout_section_auto">自動使用</string>
+    <string name="layout_auto_help">開始串流時按順序選擇：應用程式綁定的佈局，其次電腦綁定的，最後是預設佈局。</string>
+    <string name="layout_bind_default">所有電腦預設使用</string>
+    <string name="layout_bind_this_computer">在這台電腦上使用（%1$s）</string>
+    <string name="layout_bind_this_app">在這個應用程式中使用（%1$s）</string>
+    <string name="layout_bind_on_computer">在 %1$s 上使用</string>
+    <string name="layout_bind_app_on_computer">%2$s 上的 %1$s</string>
+    <string name="layout_unknown_computer">已刪除的電腦</string>
+    <string name="layout_renamed">已改名為「%1$s」</string>
+    <string name="layout_cleared">已清空「%1$s」的所有按鍵</string>
+    <string name="layout_import_title">匯入「%1$s」</string>
+    <string name="layout_import_as_new">匯入為新佈局</string>
+    <string name="layout_import_replace">取代「%1$s」</string>
+    <string name="layout_import_append">附加到「%1$s」</string>
+    <string name="layout_import_replace_confirm_title">取代正在使用的佈局？</string>
+    <string name="layout_import_replace_confirm_message">「%1$s」的按鍵會被檔案中的按鍵取代。如需保留，請改為匯入為新佈局。</string>
+    <string name="layout_import_replace_confirm">取代</string>
+    <string name="layout_imported_new">已匯入為「%1$s」</string>
+    <string name="layout_imported_replace">已取代「%1$s」的按鍵</string>
+    <string name="layout_no_file_picker">本機沒有可以選擇檔案的應用程式</string>
+    <string name="layout_file_read_failed">無法讀取該檔案</string>
+    <string name="layout_unnamed_file">檔案</string>
+    <string name="layout_export_failed">無法儲存佈局檔案</string>
+    <string name="layout_exported">已儲存 %1$s</string>
+    <string name="layout_problem_not_json">這不是佈局檔案：內容不是 JSON</string>
+    <string name="layout_problem_not_layout">這個檔案不是按鍵佈局</string>
+    <string name="layout_problem_no_elements">檔案中的按鍵都無法讀取</string>
+    <plurals name="layout_element_count">
+        <item quantity="other">%d 個按鍵</item>
+    </plurals>
+    <plurals name="layout_import_skipped">
+        <item quantity="other">%d 項無法讀取，將跳過</item>
+    </plurals>
+    <plurals name="layout_tag_apps">
+        <item quantity="other">%d 個應用程式</item>
+    </plurals>
+    <plurals name="layout_imported_append">
+        <item quantity="other">已向「%2$s」附加 %1$d 個按鍵</item>
+    </plurals>
+</resources>

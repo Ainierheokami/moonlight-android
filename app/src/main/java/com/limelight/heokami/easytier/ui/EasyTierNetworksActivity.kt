@@ -1,5 +1,6 @@
 package com.limelight.heokami.easytier.ui
 
+import com.limelight.heokami.ui.PageUi
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -19,7 +20,7 @@ import com.limelight.heokami.easytier.EasyTierStreamDiagnostics
 /** Saved EasyTier networks: their state, a switch each, and the way to add one. */
 class EasyTierNetworksActivity : Activity() {
     private lateinit var ui: EasyTierUi
-    private lateinit var page: EasyTierUi.Page
+    private lateinit var page: PageUi.Page
     private val refresh = Runnable { render() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +60,7 @@ class EasyTierNetworksActivity : Activity() {
             val empty = ui.panel(content)
             empty.addView(ui.text(getString(R.string.easytier_empty_title), 17f, ui.textPrimary, bold = true))
             ui.helper(empty, getString(R.string.easytier_empty_text), topMarginDp = 6)
-            ui.button(empty, getString(R.string.easytier_new_network), EasyTierUi.ButtonStyle.PRIMARY, topMarginDp = 16) { openNetwork(null) }
+            ui.button(empty, getString(R.string.easytier_new_network), PageUi.ButtonStyle.PRIMARY, topMarginDp = 16) { openNetwork(null) }
         } else {
             ui.section(content, getString(R.string.easytier_section_networks))
             for (network in networks) {
@@ -105,7 +106,7 @@ class EasyTierNetworksActivity : Activity() {
         ui.section(content, getString(R.string.easytier_section_how))
         val how = ui.panel(content)
         how.addView(ui.text(getString(R.string.easytier_how_text), 13f, ui.textLabel))
-        ui.button(how, getString(R.string.easytier_add_host), EasyTierUi.ButtonStyle.SECONDARY, topMarginDp = 14) {
+        ui.button(how, getString(R.string.easytier_add_host), PageUi.ButtonStyle.SECONDARY, topMarginDp = 14) {
             startActivity(Intent(this, EasyTierHostActivity::class.java))
         }
 
@@ -116,14 +117,14 @@ class EasyTierNetworksActivity : Activity() {
         ui.helper(diag, if (reports > 0) resources.getQuantityString(R.plurals.easytier_diag_count, reports, reports)
             else getString(R.string.easytier_diag_none))
         if (reports > 0) {
-            ui.button(diag, getString(R.string.easytier_diag_share), EasyTierUi.ButtonStyle.SECONDARY, topMarginDp = 12) {
+            ui.button(diag, getString(R.string.easytier_diag_share), PageUi.ButtonStyle.SECONDARY, topMarginDp = 12) {
                 val send = Intent(Intent.ACTION_SEND)
                     .setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, "Moonlight EasyTier freeze reports")
                     .putExtra(Intent.EXTRA_TEXT, EasyTierStreamDiagnostics.reportsText(this).take(400_000))
                 startActivity(Intent.createChooser(send, getString(R.string.easytier_diag_share)))
             }
-            ui.button(diag, getString(R.string.easytier_diag_clear), EasyTierUi.ButtonStyle.DANGER) {
+            ui.button(diag, getString(R.string.easytier_diag_clear), PageUi.ButtonStyle.DANGER) {
                 EasyTierStreamDiagnostics.clearReports(this)
                 render()
             }

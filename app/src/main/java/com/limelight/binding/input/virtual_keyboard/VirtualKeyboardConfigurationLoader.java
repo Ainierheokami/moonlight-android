@@ -974,25 +974,4 @@ public class VirtualKeyboardConfigurationLoader {
     public static void restoreWorkingCopy(final Context context, final String snapshot) throws JSONException {
         LayoutProfileManager.INSTANCE.workingCopy(context).replace(LayoutFormat.readStored(snapshot));
     }
-
-    /** The active layout as layout file text (for export to a file), or null. */
-    public static String saveToFile(final Context context) {
-        return LayoutProfileManager.exportActive(context);
-    }
-
-    /**
-     * Replaces the active layout with layout file text. Throws (and changes nothing) when the
-     * text is not a usable layout.
-     */
-    public static KeyboardLayoutStore.ImportResult loadForFile(final Context context, final String data) throws JSONException {
-        return LayoutProfileManager.importText(context, data, KeyboardLayoutStore.ImportMode.REPLACE_ACTIVE, null);
-    }
-
-    /**
-     * Adds the elements of layout file text to the active layout; ids already in use are
-     * renumbered. Throws (and changes nothing) when the text is not a usable layout.
-     */
-    public static KeyboardLayoutStore.ImportResult loadForFileAdd(final Context context, final String data) throws JSONException {
-        return LayoutProfileManager.importText(context, data, KeyboardLayoutStore.ImportMode.APPEND_TO_ACTIVE, null);
-    }
 }

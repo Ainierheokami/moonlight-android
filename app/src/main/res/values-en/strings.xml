@@ -218,12 +218,6 @@
     <string name="file_picker_cancelled">File selection cancelled</string>
     <string name="file_picker_read_failed">Failed to read file: %1$s</string>
     <string name="config_load_success">Configuration loaded</string>
-    <string name="config_append_success_restart">Configuration appended. The app will restart automatically...</string>
-    <string name="config_append_broken">The configuration is corrupted; can\'t append the virtual keyboard layout</string>
-    <string name="config_load_success_restart">Configuration loaded. The app will restart automatically...</string>
-    <string name="config_import_broken">The configuration is corrupted; can\'t import the virtual keyboard layout</string>
-    <string name="config_save_success">Configuration saved</string>
-    <string name="config_saved_to_download">Configuration saved to Download/Moonlight</string>
     <string name="backup_in_progress">Backing up system settings...</string>
     <string name="backup_failed">Backup failed</string>
     <string name="backup_save_error_retry">Error saving the backup. Please try again</string>

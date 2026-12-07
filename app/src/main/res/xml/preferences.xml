@@ -517,18 +517,6 @@
         <com.limelight.heokami.pref.LayoutProfilesPreference
             android:title="@string/layout_pref_title"
             android:summary="@string/layout_pref_summary" />
-        <com.limelight.heokami.pref.SaveFilePreference
-            android:title="@string/virtual_keyboard_menu_save_profile"
-            android:summary="@string/virtual_keyboard_menu_save_profile_summary"
-            />
-        <com.limelight.heokami.pref.LoadFilePreference
-            android:title="@string/virtual_keyboard_menu_load_profile"
-            android:summary="@string/virtual_keyboard_menu_load_profile_summary"
-            />
-        <com.limelight.heokami.pref.LoadFilePreferenceAdd
-            android:title="@string/virtual_keyboard_menu_load_profile_add"
-            android:summary="@string/virtual_keyboard_menu_load_profile_add_summary"
-            />
     </PreferenceCategory>
 
     <PreferenceCategory

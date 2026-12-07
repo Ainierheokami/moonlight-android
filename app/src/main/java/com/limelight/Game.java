@@ -133,9 +133,9 @@ import android.graphics.Color;
 // 2024-11-27 17:36:10 返回菜单
 import com.limelight.heokami.EdgeSwipeDetector;
 import com.limelight.heokami.GameMenuHost;
-import com.limelight.heokami.layout.LayoutProfileDialogs;
+import com.limelight.heokami.layout.KeyboardLayoutContext;
+import com.limelight.heokami.layout.KeyboardLayoutOverlay;
 import com.limelight.heokami.layout.LayoutProfileManager;
-import kotlin.Unit;
 import com.limelight.heokami.GameMenu;
 import com.limelight.heokami.EditMenu;
 
@@ -453,7 +453,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         pendingGameMenuWake = false;
                         return null;
                     }
-                    if (GameMenu.isMenuShowing() || EditMenu.isMenuShowing()) {
+                    if (GameMenu.isMenuShowing() || EditMenu.isMenuShowing() || KeyboardLayoutOverlay.isShowing(Game.this)) {
                         pendingGameMenuWake = false;
                         return null;
                     }
@@ -480,7 +480,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         pendingGameMenuWake = false;
                         return null;
                     }
-                    if (GameMenu.isMenuShowing() || EditMenu.isMenuShowing()) {
+                    if (GameMenu.isMenuShowing() || EditMenu.isMenuShowing() || KeyboardLayoutOverlay.isShowing(Game.this)) {
                         onBackPressed();
                     } else if (!isEdgeGameMenuGestureEnabled()) {
                         showMenu(GameMenu.Side.RIGHT);
@@ -4135,6 +4135,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (fileTransferUi.onActivityResult(requestCode, resultCode, data)) {
             return;
         }
+        if (KeyboardLayoutOverlay.onActivityResult(this, requestCode, resultCode, data)) {
+            return;
+        }
         super.onActivityResult(requestCode, resultCode, data);
     }
 
@@ -5126,16 +5129,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     /** Which computer/app this stream is for, so layouts can be bound to them from the menu. */
-    public LayoutProfileDialogs.StreamContext createKeyboardLayoutContext() {
-        return new LayoutProfileDialogs.StreamContext(
+    public KeyboardLayoutContext createKeyboardLayoutContext() {
+        return new KeyboardLayoutContext(
                 getIntent().getStringExtra(EXTRA_PC_UUID),
                 pcName,
                 app != null && !touchTestMode ? app.getAppId() : StreamConfiguration.INVALID_APP_ID,
                 appName,
-                () -> {
-                    reloadVirtualKeyboardLayout();
-                    return Unit.INSTANCE;
-                });
+                this::reloadVirtualKeyboardLayout);
     }
 
     public VirtualKeyboard getVirtualKeyboard(){
@@ -5439,6 +5439,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     public void showMenu(com.limelight.heokami.GameMenu.Side side) {
+        // The keyboard layout page is open over the stream: the menu would cover it.
+        if (KeyboardLayoutOverlay.isShowing(this)) {
+            return;
+        }
+
         // 修复：每次显示菜单时刷新prefConfig，确保设置项立即生效
         this.prefConfig = com.limelight.preferences.PreferenceConfiguration.readPreferences(this);
 
@@ -5518,6 +5523,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         android.util.Log.d("GameMenu", "onBackPressed called, isMenuShowing: " + com.limelight.heokami.GameMenu.isMenuShowing());
         if (isConnectionInProgress()) {
             cancelConnectingFromUser();
+            return;
+        }
+
+        // The keyboard layout page sits above every menu.
+        if (KeyboardLayoutOverlay.onBackPressed(this)) {
             return;
         }
 

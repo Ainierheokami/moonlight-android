@@ -122,6 +122,18 @@ class KeyboardLayoutImportTest {
         assertEquals(setOf(1, 3), otherWc.data.keys)
     }
 
+    @Test
+    fun elementCountsFollowTheStoredLayouts() {
+        val active = store.getActiveId()!!
+        assertEquals(1, store.elementCount(active))
+        wc.data[2] = element("B")
+        assertEquals(1, store.elementCount(active))   // the working copy counts once it is synced
+        store.syncActive(wc)
+        assertEquals(2, store.elementCount(active))
+        assertEquals(0, store.elementCount(store.createBlank("Empty").id))
+        assertEquals(-1, store.elementCount("no-such-layout"))
+    }
+
     /** Same keys and values, nested objects compared the same way (org.json keeps no key order). */
     private fun sameJson(a: org.json.JSONObject, b: org.json.JSONObject): Boolean {
         val keysA = a.keys().asSequence().toSet()

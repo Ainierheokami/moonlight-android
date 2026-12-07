@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard layouts page (heokami/layout). -->
+<resources>
+    <string name="virtual_keyboard_menu_layouts">Keyboard layouts…</string>
+    <string name="layout_page_new">New</string>
+    <string name="layout_page_in_use">In use: %1$s</string>
+    <string name="layout_badge_in_use">In use</string>
+    <string name="layout_section_layouts">Layouts</string>
+    <string name="layout_section_files">Layout files</string>
+    <string name="layout_files_help">Import a layout file from this or another device, or save a layout to a file.</string>
+    <string name="layout_import_file">Import from a file</string>
+    <string name="layout_export_active">Export the layout in use</string>
+    <string name="layout_field_name">Name</string>
+    <string name="layout_new_help">Copy the buttons on screen now, or start with no buttons. The new layout is used right away.</string>
+    <string name="layout_save_name">Save name</string>
+    <string name="layout_duplicate">Copy as a new layout</string>
+    <string name="layout_export_file">Export to a file</string>
+    <string name="layout_clear">Remove all buttons</string>
+    <string name="layout_clear_confirm_title">Remove all buttons?</string>
+    <string name="layout_clear_confirm_message">Every button of “%1$s” will be removed. The layout itself stays.</string>
+    <string name="layout_unreadable">Cannot be read</string>
+    <string name="layout_section_auto">Use automatically</string>
+    <string name="layout_auto_help">Picked when a stream starts: an app’s layout first, then the computer’s, then the default.</string>
+    <string name="layout_bind_default">Default for every computer</string>
+    <string name="layout_bind_this_computer">On this computer (%1$s)</string>
+    <string name="layout_bind_this_app">For this app (%1$s)</string>
+    <string name="layout_bind_on_computer">On %1$s</string>
+    <string name="layout_bind_app_on_computer">%1$s on %2$s</string>
+    <string name="layout_unknown_computer">a removed computer</string>
+    <string name="layout_renamed">Renamed to “%1$s”</string>
+    <string name="layout_cleared">Removed all buttons of “%1$s”</string>
+    <string name="layout_import_title">Import “%1$s”</string>
+    <string name="layout_import_as_new">Import as a new layout</string>
+    <string name="layout_import_replace">Replace “%1$s”</string>
+    <string name="layout_import_append">Add to “%1$s”</string>
+    <string name="layout_import_replace_confirm_title">Replace the layout in use?</string>
+    <string name="layout_import_replace_confirm_message">The buttons of “%1$s” will be replaced by the file’s. To keep them, import as a new layout instead.</string>
+    <string name="layout_import_replace_confirm">Replace</string>
+    <string name="layout_imported_new">Imported as “%1$s”</string>
+    <string name="layout_imported_replace">Replaced the buttons of “%1$s”</string>
+    <string name="layout_no_file_picker">No app can pick files on this device</string>
+    <string name="layout_file_read_failed">Unable to read the file</string>
+    <string name="layout_unnamed_file">file</string>
+    <string name="layout_export_failed">Unable to save the layout file</string>
+    <string name="layout_exported">Saved %1$s</string>
+    <string name="layout_problem_not_json">This is not a layout file: it is not JSON</string>
+    <string name="layout_problem_not_layout">This file is not a keyboard layout</string>
+    <string name="layout_problem_no_elements">None of the buttons in this file can be read</string>
+    <plurals name="layout_element_count">
+        <item quantity="one">%d button</item>
+        <item quantity="other">%d buttons</item>
+    </plurals>
+    <plurals name="layout_import_skipped">
+        <item quantity="one">%d entry cannot be read and is skipped</item>
+        <item quantity="other">%d entries cannot be read and are skipped</item>
+    </plurals>
+    <plurals name="layout_tag_apps">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apps</item>
+    </plurals>
+    <plurals name="layout_imported_append">
+        <item quantity="one">Added %1$d button to “%2$s”</item>
+        <item quantity="other">Added %1$d buttons to “%2$s”</item>
+    </plurals>
+</resources>

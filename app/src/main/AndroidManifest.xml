@@ -207,6 +207,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity
+            android:name=".heokami.layout.KeyboardLayoutActivity"
+            android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:label="@string/layout_dialog_title" />
+        <activity
             android:name=".heokami.easytier.ui.EasyTierNetworksActivity"
             android:resizeableActivity="true"
             android:launchMode="singleTop"
@@ -236,18 +242,6 @@
             android:configChanges="mcc|mnc|touchscreen|keyboard|keyboardHidden|navigation|screenLayout|fontScale|uiMode|orientation|screenSize|smallestScreenSize|layoutDirection">
             <meta-data android:name="WindowManagerPreference:FreeformWindowSize" android:value="system-default" />
             <meta-data android:name="WindowManagerPreference:FreeformWindowOrientation" android:value="landscape" />
-        </activity>
-        <activity
-            android:name=".heokami.activity.LoadFileActivity"
-            android:theme="@style/Theme.AppCompat.Dialog">
-        </activity>
-        <activity
-            android:name=".heokami.activity.SaveFileActivity"
-            android:theme="@style/Theme.AppCompat.Dialog">
-        </activity>
-        <activity
-            android:name=".heokami.activity.LoadFileActivityAdd"
-            android:theme="@style/Theme.AppCompat.Dialog">
         </activity>
         <activity
             android:name=".heokami.activity.SaveSystemSettingsActivity"

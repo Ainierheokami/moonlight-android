@@ -246,6 +246,10 @@ class KeyboardLayoutStore @JvmOverloads constructor(
         return LayoutFormat.toJson(elements, clock.now()).toString(4)
     }
 
+    /** How many elements a stored layout has (the active one as of its last sync), or -1 if unreadable. */
+    @Synchronized
+    fun elementCount(id: String): Int = if (find(id) == null) -1 else readElements(id)?.size ?: -1
+
     // ---------------------------------------------------------------- bindings
 
     @Synchronized

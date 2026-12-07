@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard layouts page (heokami/layout). -->
+<resources>
+    <string name="virtual_keyboard_menu_layouts">按键布局…</string>
+    <string name="layout_page_new">新建</string>
+    <string name="layout_page_in_use">正在使用：%1$s</string>
+    <string name="layout_badge_in_use">使用中</string>
+    <string name="layout_section_layouts">布局</string>
+    <string name="layout_section_files">布局文件</string>
+    <string name="layout_files_help">导入本机或其他设备导出的布局文件，或把布局保存为文件。</string>
+    <string name="layout_import_file">从文件导入</string>
+    <string name="layout_export_active">导出正在使用的布局</string>
+    <string name="layout_field_name">名称</string>
+    <string name="layout_new_help">复制屏幕上现有的按键，或从空白开始。新建后立即使用。</string>
+    <string name="layout_save_name">保存名称</string>
+    <string name="layout_duplicate">复制为新布局</string>
+    <string name="layout_export_file">导出到文件</string>
+    <string name="layout_clear">清空所有按键</string>
+    <string name="layout_clear_confirm_title">清空所有按键？</string>
+    <string name="layout_clear_confirm_message">“%1$s”的所有按键都会被删除，布局本身保留。</string>
+    <string name="layout_unreadable">无法读取</string>
+    <string name="layout_section_auto">自动使用</string>
+    <string name="layout_auto_help">开始串流时按顺序选择：应用绑定的布局，其次电脑绑定的，最后是默认布局。</string>
+    <string name="layout_bind_default">所有电脑默认使用</string>
+    <string name="layout_bind_this_computer">在这台电脑上使用（%1$s）</string>
+    <string name="layout_bind_this_app">在这个应用中使用（%1$s）</string>
+    <string name="layout_bind_on_computer">在 %1$s 上使用</string>
+    <string name="layout_bind_app_on_computer">%2$s 上的 %1$s</string>
+    <string name="layout_unknown_computer">已删除的电脑</string>
+    <string name="layout_renamed">已改名为“%1$s”</string>
+    <string name="layout_cleared">已清空“%1$s”的所有按键</string>
+    <string name="layout_import_title">导入“%1$s”</string>
+    <string name="layout_import_as_new">导入为新布局</string>
+    <string name="layout_import_replace">替换“%1$s”</string>
+    <string name="layout_import_append">追加到“%1$s”</string>
+    <string name="layout_import_replace_confirm_title">替换正在使用的布局？</string>
+    <string name="layout_import_replace_confirm_message">“%1$s”的按键会被文件中的按键替换。如需保留，请改为导入为新布局。</string>
+    <string name="layout_import_replace_confirm">替换</string>
+    <string name="layout_imported_new">已导入为“%1$s”</string>
+    <string name="layout_imported_replace">已替换“%1$s”的按键</string>
+    <string name="layout_no_file_picker">本机没有可以选择文件的应用</string>
+    <string name="layout_file_read_failed">无法读取该文件</string>
+    <string name="layout_unnamed_file">文件</string>
+    <string name="layout_export_failed">无法保存布局文件</string>
+    <string name="layout_exported">已保存 %1$s</string>
+    <string name="layout_problem_not_json">这不是布局文件：内容不是 JSON</string>
+    <string name="layout_problem_not_layout">这个文件不是按键布局</string>
+    <string name="layout_problem_no_elements">文件中的按键都无法读取</string>
+    <plurals name="layout_element_count">
+        <item quantity="other">%d 个按键</item>
+    </plurals>
+    <plurals name="layout_import_skipped">
+        <item quantity="other">%d 项无法读取，将跳过</item>
+    </plurals>
+    <plurals name="layout_tag_apps">
+        <item quantity="other">%d 个应用</item>
+    </plurals>
+    <plurals name="layout_imported_append">
+        <item quantity="other">已向“%2$s”追加 %1$d 个按键</item>
+    </plurals>
+</resources>

@@ -1,5 +1,6 @@
 package com.limelight.heokami.easytier.ui
 
+import com.limelight.heokami.ui.PageUi
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -31,7 +32,7 @@ class EasyTierNetworkActivity : Activity() {
     }
 
     private lateinit var ui: EasyTierUi
-    private lateinit var page: EasyTierUi.Page
+    private lateinit var page: PageUi.Page
 
     /** The saved network, or null while a new one is not saved yet. */
     private var saved: EasyTierNetwork? = null
@@ -185,9 +186,9 @@ class EasyTierNetworkActivity : Activity() {
         hostsPanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         content.addView(hostsPanel)
 
-        ui.button(content, getString(R.string.easytier_save), EasyTierUi.ButtonStyle.PRIMARY, topMarginDp = 22) { save() }
+        ui.button(content, getString(R.string.easytier_save), PageUi.ButtonStyle.PRIMARY, topMarginDp = 22) { save() }
         if (saved != null) {
-            ui.button(content, getString(R.string.easytier_delete_network), EasyTierUi.ButtonStyle.DANGER) { confirmDelete() }
+            ui.button(content, getString(R.string.easytier_delete_network), PageUi.ButtonStyle.DANGER) { confirmDelete() }
         }
     }
 
@@ -229,7 +230,7 @@ class EasyTierNetworkActivity : Activity() {
 
         val running = state != null && state.phase != EasyTierRuntime.Phase.FAILED
         ui.button(panel, getString(if (running) R.string.easytier_stop else R.string.easytier_start),
-            if (running) EasyTierUi.ButtonStyle.SECONDARY else EasyTierUi.ButtonStyle.PRIMARY, topMarginDp = 16) {
+            if (running) PageUi.ButtonStyle.SECONDARY else PageUi.ButtonStyle.PRIMARY, topMarginDp = 16) {
             if (running) EasyTierRuntime.stop(this, network.id) else EasyTierRuntime.start(this, network.id, onDemand = false)
         }
     }
@@ -263,7 +264,7 @@ class EasyTierNetworkActivity : Activity() {
                 topMargin = ui.dp(8)
             })
         }
-        ui.button(panel, getString(R.string.easytier_add_host_here), EasyTierUi.ButtonStyle.SECONDARY, topMarginDp = 14) {
+        ui.button(panel, getString(R.string.easytier_add_host_here), PageUi.ButtonStyle.SECONDARY, topMarginDp = 14) {
             startActivity(Intent(this, EasyTierHostActivity::class.java).putExtra(EasyTierHostActivity.EXTRA_NETWORK_ID, network.id))
         }
         ui.helper(panel, getString(R.string.easytier_bind_existing_hint))

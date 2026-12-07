@@ -5,7 +5,7 @@ import android.view.View;
 
 import com.limelight.Game;
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboard;
-import com.limelight.heokami.layout.LayoutProfileDialogs;
+import com.limelight.heokami.layout.KeyboardLayoutContext;
 import com.limelight.nvstream.NvConnection;
 import com.limelight.portal.PortalManagerView;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -73,7 +73,7 @@ public interface GameMenuHost {
      */
     void switchHostDisplay(String displayId, boolean useVdd, String label);
 
-    LayoutProfileDialogs.StreamContext createKeyboardLayoutContext();
+    KeyboardLayoutContext createKeyboardLayoutContext();
 
     void reloadVirtualKeyboardLayout();
 }

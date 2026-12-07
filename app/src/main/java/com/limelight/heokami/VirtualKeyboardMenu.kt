@@ -1,8 +1,8 @@
 package com.limelight.heokami
 
+import com.limelight.heokami.layout.KeyboardLayoutOverlay
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.preference.PreferenceManager
 import android.text.Editable
 import android.text.InputType
@@ -34,9 +34,6 @@ import com.limelight.R
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboard
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboardConfigurationLoader
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboardElement
-import com.limelight.heokami.activity.LoadFileActivity
-import com.limelight.heokami.activity.LoadFileActivityAdd
-import com.limelight.heokami.activity.SaveFileActivity
 import com.limelight.preferences.PreferenceConfiguration
 import org.json.JSONException
 import org.json.JSONObject
@@ -1189,25 +1186,9 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
                 }
             }
         }
-        actionMap[context.getString(R.string.virtual_keyboard_menu_save_profile)] = {
-            VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
-            val intent = Intent(context, SaveFileActivity::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            context.startActivity(intent)
-        }
-        actionMap[context.getString(R.string.virtual_keyboard_menu_load_profile)] = {
-            val intent = Intent(context, LoadFileActivity::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            context.startActivity(intent)
-        }
-        actionMap[context.getString(R.string.virtual_keyboard_menu_load_profile_add)] = {
-            val intent = Intent(context, LoadFileActivityAdd::class.java)
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            context.startActivity(intent)
-        }
-        actionMap[context.getString(R.string.virtual_keyboard_menu_delete_profile)] = {
-            VirtualKeyboardConfigurationLoader.deleteProfile(context)
-            virtualKeyboard.refreshLayout()
+        // Layouts: switch, import, export, clear. Opens over the stream, above this menu.
+        actionMap[context.getString(R.string.virtual_keyboard_menu_layouts)] = {
+            game?.let { KeyboardLayoutOverlay.show(it, it.createKeyboardLayoutContext()) }
         }
         return actionMap
     }

@@ -63,20 +63,6 @@ object LayoutProfileManager {
         return get(app).importText(text, mode, name, workingCopy(app))
     }
 
-    /** The active layout as layout file text, or null if it cannot be written. */
-    @JvmStatic
-    fun exportActive(context: Context): String? {
-        val app = context.applicationContext
-        val repo = get(app)
-        val id = repo.getActiveId() ?: return null
-        return try {
-            repo.exportText(id, workingCopy(app))
-        } catch (e: org.json.JSONException) {
-            Log.w(TAG, "Unable to export the active keyboard layout", e)
-            null
-        }
-    }
-
     /** Makes the repository re-read the files (after a backup restore replaced them). */
     @Synchronized
     fun reload() {

@@ -47,7 +47,7 @@ import com.limelight.Game;
 import com.limelight.heokami.hostdisplay.HostDisplaySelection;
 import com.limelight.heokami.hostdisplay.HostDisplayStore;
 import com.limelight.heokami.hostdisplay.HostDisplays;
-import com.limelight.heokami.layout.LayoutProfileDialogs;
+import com.limelight.heokami.layout.KeyboardLayoutOverlay;
 import com.limelight.heokami.layout.LayoutProfileManager;
 import com.limelight.heokami.layout.KeyboardLayoutStore;
 import com.limelight.R;
@@ -526,7 +526,7 @@ public class GameMenuFragment extends Fragment {
         TextView add = createPill("\uFF0B", false);
         add.setOnClickListener(v -> {
             hideMenuWithAnimation();
-            LayoutProfileDialogs.showNew(game, host.createKeyboardLayoutContext());
+            KeyboardLayoutOverlay.show(game, host.createKeyboardLayoutContext(), true);
         });
         row.addView(add, pillParams());
         return wrap;
@@ -642,7 +642,7 @@ public class GameMenuFragment extends Fragment {
         }));
         actions.add(new GameMenuAction("keyboard_layout", 0, 0, GameMenuSection.LAYOUT, 30, false, true, true, v -> {
             hideMenuWithAnimation();
-            LayoutProfileDialogs.show(game, host.createKeyboardLayoutContext());
+            KeyboardLayoutOverlay.show(game, host.createKeyboardLayoutContext());
         }, game.getString(R.string.game_menu_manage_layouts)));
         actions.add(new GameMenuAction("edit_virtual_keyboard", R.string.game_menu_edit_virtual_keyboard, 0, GameMenuSection.LAYOUT, 10, false, true, true, v -> openVirtualKeyboardEditor()));
         actions.add(new GameMenuAction("perf", R.string.game_menu_toggle_perf_overlay, 0, GameMenuSection.OVERLAY, 40, false, true, true, v -> {

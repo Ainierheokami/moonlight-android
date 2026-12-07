@@ -1,19 +1,16 @@
 package com.limelight.heokami.pref
 
-import android.app.Activity
 import android.content.Context
-import android.content.ContextWrapper
+import android.content.Intent
 import android.preference.Preference
 import android.util.AttributeSet
-import com.limelight.heokami.layout.LayoutProfileDialogs
+import com.limelight.heokami.layout.KeyboardLayoutActivity
 
-/** Settings row that opens the keyboard layout manager (outside a stream). */
+/** Settings row that opens the keyboard layouts page (outside a stream). */
 class LayoutProfilesPreference(context: Context, attrs: AttributeSet?) : Preference(context, attrs) {
     @Deprecated("Deprecated in Java")
     override fun onClick() {
         super.onClick()
-        var ctx: Context? = context
-        while (ctx is ContextWrapper && ctx !is Activity) ctx = ctx.baseContext
-        (ctx as? Activity)?.let { LayoutProfileDialogs.show(it, null) }
+        context.startActivity(Intent(context, KeyboardLayoutActivity::class.java))
     }
 }
