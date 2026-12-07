@@ -84,4 +84,28 @@ class ButtonDataCodecTest {
         assertNull(ButtonDataCodec.parseColor("zz"))
         assertEquals("F0888888", ButtonDataCodec.formatColor(0xF0888888.toInt()))
     }
+
+    @Test
+    fun pressedBorderAndTextAreOptional() {
+        val plain = ButtonDataCodec.write(ButtonDataCodec.read(null, 2), ButtonType.Button, JSONObject())
+        assertFalse(plain.has("BORDER_COLOR_PRESSED"))
+        assertFalse(plain.has("TEXT_ALPHA_PRESSED"))
+
+        val v = ButtonDataCodec.read(null, 2).apply {
+            borderColorPressed = 0xFF0A84FF.toInt()
+            textAlphaPressed = 60
+        }
+        val data = ButtonDataCodec.write(v, ButtonType.Button, JSONObject())
+        val back = ButtonDataCodec.read(data, 2)
+        assertEquals(0xFF0A84FF.toInt(), back.borderColorPressed)
+        assertEquals(60, back.textAlphaPressed)
+        assertNull(back.textColorPressed)
+
+        // Cleared again: the keys go away, so the button falls back to its normal look.
+        v.borderColorPressed = null
+        v.textAlphaPressed = null
+        val cleared = ButtonDataCodec.write(v, ButtonType.Button, data)
+        assertFalse(cleared.has("BORDER_COLOR_PRESSED"))
+        assertFalse(cleared.has("TEXT_ALPHA_PRESSED"))
+    }
 }

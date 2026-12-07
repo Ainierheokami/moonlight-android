@@ -147,8 +147,14 @@ public class DigitalButton extends VirtualKeyboardElement {
                 if (buttonData.has("BORDER_COLOR")) {
                     borderColor = buttonData.getInt("BORDER_COLOR");
                 }
-                if (buttonData.has("BORDER_ALPHA")) {
-                    int alphaPct = Math.max(0, Math.min(100, buttonData.getInt("BORDER_ALPHA")));
+                // Pressed border / text, when set (otherwise as when not pressed).
+                boolean pressedNow = isPressed();
+                if (pressedNow && buttonData.has("BORDER_COLOR_PRESSED")) {
+                    borderColor = buttonData.getInt("BORDER_COLOR_PRESSED");
+                }
+                String borderAlphaKey = pressedNow && buttonData.has("BORDER_ALPHA_PRESSED") ? "BORDER_ALPHA_PRESSED" : "BORDER_ALPHA";
+                if (buttonData.has(borderAlphaKey)) {
+                    int alphaPct = Math.max(0, Math.min(100, buttonData.getInt(borderAlphaKey)));
                     int baseA = (borderColor >>> 24) & 0xFF;
                     int composedA = (int)(baseA * (alphaPct / 100f));
                     borderColor = (composedA << 24) | (borderColor & 0x00FFFFFF);
@@ -156,8 +162,12 @@ public class DigitalButton extends VirtualKeyboardElement {
                 if (buttonData.has("TEXT_COLOR")) {
                     textColor = buttonData.getInt("TEXT_COLOR");
                 }
-                if (buttonData.has("TEXT_ALPHA")) {
-                    textAlphaPct = Math.max(0, Math.min(100, buttonData.getInt("TEXT_ALPHA")));
+                if (pressedNow && buttonData.has("TEXT_COLOR_PRESSED")) {
+                    textColor = buttonData.getInt("TEXT_COLOR_PRESSED");
+                }
+                String textAlphaKey = pressedNow && buttonData.has("TEXT_ALPHA_PRESSED") ? "TEXT_ALPHA_PRESSED" : "TEXT_ALPHA";
+                if (buttonData.has(textAlphaKey)) {
+                    textAlphaPct = Math.max(0, Math.min(100, buttonData.getInt(textAlphaKey)));
                 }
                 if (buttonData.has("BG_COLOR")) {
                     fillColor = buttonData.getInt("BG_COLOR");

@@ -285,7 +285,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             showGridLinesDialog()
         }
         // 编组移动开关：点击后切换开关状态并立即关闭菜单，同时显示状态通知
-        actionMap[context.getString(R.string.title_enable_group_move) + "(" + virtualKeyboard.groupMove + ")"] = {
+        actionMap[context.getString(R.string.title_enable_group_move) + " · " + context.getString(if (virtualKeyboard.groupMove) R.string.vke_on else R.string.vke_off)] = {
             virtualKeyboard.groupMove = !virtualKeyboard.groupMove
             // 显示状态通知后关闭当前菜单
             game?.postNotification(context.getString(R.string.title_enable_group_move) + ":"+ virtualKeyboard.groupMove, 2000)

@@ -36,6 +36,11 @@ object ButtonDataCodec {
         var bgAlpha: Int = 100,
         var bgColorPressed: Int? = null,
         var bgAlphaPressed: Int = 100,
+        // Pressed border and text: null means "as when not pressed".
+        var borderColorPressed: Int? = null,
+        var borderAlphaPressed: Int? = null,
+        var textColorPressed: Int? = null,
+        var textAlphaPressed: Int? = null,
         var edgeHideEnabled: Boolean = false,
         var edgeHideThresholdDp: Int? = DEFAULT_EDGE_HIDE_THRESHOLD_DP,
         var edgeHideEdgeZoneDp: Int? = DEFAULT_EDGE_HIDE_EDGE_ZONE_DP,
@@ -62,6 +67,10 @@ object ButtonDataCodec {
         if (data.has("BG_ALPHA")) v.bgAlpha = data.optInt("BG_ALPHA").coerceIn(0, 100)
         v.bgColorPressed = color(data, "BG_COLOR_PRESSED")
         if (data.has("BG_ALPHA_PRESSED")) v.bgAlphaPressed = data.optInt("BG_ALPHA_PRESSED").coerceIn(0, 100)
+        v.borderColorPressed = color(data, "BORDER_COLOR_PRESSED")
+        if (data.has("BORDER_ALPHA_PRESSED")) v.borderAlphaPressed = data.optInt("BORDER_ALPHA_PRESSED").coerceIn(0, 100)
+        v.textColorPressed = color(data, "TEXT_COLOR_PRESSED")
+        if (data.has("TEXT_ALPHA_PRESSED")) v.textAlphaPressed = data.optInt("TEXT_ALPHA_PRESSED").coerceIn(0, 100)
         if (data.has("EDGE_HIDE_ENABLED")) v.edgeHideEnabled = data.optBoolean("EDGE_HIDE_ENABLED")
         v.edgeHideThresholdDp = data.optInt("EDGE_HIDE_THRESHOLD_DP", DEFAULT_EDGE_HIDE_THRESHOLD_DP)
         v.edgeHideEdgeZoneDp = data.optInt("EDGE_HIDE_EDGE_ZONE_DP", DEFAULT_EDGE_HIDE_EDGE_ZONE_DP)
@@ -91,6 +100,10 @@ object ButtonDataCodec {
         data.put("BG_ALPHA", v.bgAlpha.coerceIn(0, 100))
         data.put("BG_COLOR_PRESSED", v.bgColorPressed ?: DEFAULT_BG_COLOR_PRESSED)
         data.put("BG_ALPHA_PRESSED", v.bgAlphaPressed.coerceIn(0, 100))
+        putOrRemove(data, "BORDER_COLOR_PRESSED", v.borderColorPressed)
+        putOrRemove(data, "BORDER_ALPHA_PRESSED", v.borderAlphaPressed?.coerceIn(0, 100))
+        putOrRemove(data, "TEXT_COLOR_PRESSED", v.textColorPressed)
+        putOrRemove(data, "TEXT_ALPHA_PRESSED", v.textAlphaPressed?.coerceIn(0, 100))
         data.put("EDGE_HIDE_ENABLED", v.edgeHideEnabled)
         data.put("EDGE_HIDE_THRESHOLD_DP", (v.edgeHideThresholdDp ?: DEFAULT_EDGE_HIDE_THRESHOLD_DP).coerceIn(4, 240))
         data.put("EDGE_HIDE_EDGE_ZONE_DP", (v.edgeHideEdgeZoneDp ?: DEFAULT_EDGE_HIDE_EDGE_ZONE_DP).coerceIn(8, 240))
@@ -113,6 +126,10 @@ object ButtonDataCodec {
         val hex = text?.trim()?.removePrefix("#") ?: return null
         if (hex.isEmpty()) return null
         return hex.toLongOrNull(16)?.toInt()
+    }
+
+    private fun putOrRemove(data: JSONObject, key: String, value: Int?) {
+        if (value == null) data.remove(key) else data.put(key, value)
     }
 
     private fun color(data: JSONObject, key: String): Int? =

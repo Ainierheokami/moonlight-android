@@ -139,8 +139,13 @@ public final class OverlayContainer extends FrameLayout {
             height = calculateDialogHeight(height);
         }
         else {
-            width = width <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : width;
-            height = height <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : height;
+            // MATCH_PARENT (a full-screen page) is negative too: keep it, only 0 means "fit".
+            if (width != ViewGroup.LayoutParams.MATCH_PARENT) {
+                width = width <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : width;
+            }
+            if (height != ViewGroup.LayoutParams.MATCH_PARENT) {
+                height = height <= 0 ? ViewGroup.LayoutParams.WRAP_CONTENT : height;
+            }
         }
         FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(
                 width,
