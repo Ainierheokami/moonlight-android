@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- On-screen button editor (heokami.editor.canvas) -->
+<resources>
+    <string name="vke_add">添加</string>
+    <string name="vke_undo">撤销</string>
+    <string name="vke_redo">重做</string>
+    <string name="vke_grid">网格</string>
+    <string name="vke_group">编组移动</string>
+    <string name="vke_layouts">布局</string>
+    <string name="vke_more">更多</string>
+    <string name="vke_done">完成</string>
+    <string name="vke_settings">设置</string>
+    <string name="vke_copy">复制</string>
+    <string name="vke_delete">删除</string>
+    <string name="vke_deleted">已删除按键（可撤销）</string>
+    <string name="vke_hint">点按按键选中 · 拖动移动 · 拖动角点调整大小</string>
+    <string name="vke_pick_key">选择按键 ›</string>
+    <string name="vke_key_chip">按键：%1$s ›</string>
+</resources>

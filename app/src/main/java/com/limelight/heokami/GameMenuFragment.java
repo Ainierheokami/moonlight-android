@@ -1059,8 +1059,8 @@ public class GameMenuFragment extends Fragment {
         VirtualKeyboard vk = host.getVirtualKeyboard();
         if (vk != null) {
             vk.show();
+            // The edit toolbar holds every editor action; the side panel is under "More".
             vk.enterEditMode();
-            new Handler(Looper.getMainLooper()).postDelayed(() -> new EditMenu(realGame, vk), ANIMATION_DURATION + 50);
         } else {
             AppToast.makeText(game, game.getString(R.string.menu_vk_not_ready_enter_edit), AppToast.LENGTH_SHORT).show();
         }

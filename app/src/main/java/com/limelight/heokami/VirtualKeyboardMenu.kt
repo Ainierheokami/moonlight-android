@@ -267,7 +267,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
     fun createActionMap(dialog: OverlayAlertDialog?): Map<String, () -> Unit> {
         val actionMap = mutableMapOf<String, () -> Unit>()
         actionMap[context.getString(R.string.virtual_keyboard_menu_add_button_eg)] = {
-            VirtualKeyboardElementFactory.addButton(
+            VirtualKeyboardElementFactory.addButtonByUser(
                 virtualKeyboard,
                 context,
                 888,

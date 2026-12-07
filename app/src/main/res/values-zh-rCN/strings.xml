@@ -853,7 +853,6 @@
     <string name="hotkey_run_failed">执行自定义热键失败</string>
     <string name="macro_editor_open_failed">打开宏编辑器失败</string>
     <string name="vk_not_ready">虚拟键盘未就绪</string>
-    <string name="vk_editing_tip">编辑模式中\n点击移动 长按缩放 双击设置</string>
     <string name="vk_style_copied">已复制外观样式（已写入系统剪贴板）</string>
     <string name="vk_style_copy_failed">复制外观样式失败：%1$s</string>
     <string name="vk_style_clipboard_empty">样式剪贴板为空，无法粘贴</string>

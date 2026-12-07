@@ -94,6 +94,52 @@ public class VirtualKeyboard {
 
     public boolean groupMove = false;
 
+    // The on-screen editor (toolbar, selection frame, action bubble) while edit mode is on.
+    private com.limelight.heokami.editor.canvas.EditSession editSession = null;
+
+    private com.limelight.heokami.editor.canvas.EditSession editSession() {
+        if (editSession == null && frame_layout != null) {
+            editSession = new com.limelight.heokami.editor.canvas.EditSession(context, this, frame_layout);
+        }
+        return editSession;
+    }
+
+    /** A button was touched while editing: it becomes the selection. */
+    public void onEditElementPressed(VirtualKeyboardElement element) {
+        if (currentMode == ControllerMode.NewSettingButtons && editSession != null) {
+            editSession.onElementPressed(element);
+        }
+    }
+
+    public void onEditElementReleased(VirtualKeyboardElement element) {
+        if (currentMode == ControllerMode.NewSettingButtons && editSession != null) {
+            editSession.onElementReleased(element);
+        }
+    }
+
+    /** A button the user added or copied (not one loaded from a layout). */
+    public void onElementCreatedByUser(VirtualKeyboardElement element, int nearX, int nearY) {
+        if (element != null && currentMode == ControllerMode.NewSettingButtons && editSession != null) {
+            editSession.onElementCreated(element, nearX, nearY);
+        }
+    }
+
+    /** Keeps a button selected across a layout rebuild (e.g. after its settings were saved). */
+    public void selectElementById(int elementId) {
+        if (currentMode == ControllerMode.NewSettingButtons && editSession != null) {
+            editSession.selectLater(elementId);
+        }
+    }
+
+    /** Back (or the menu gesture) while editing: drops the selection, then leaves editing. */
+    public boolean onEditBack() {
+        if (currentMode != ControllerMode.NewSettingButtons) {
+            return false;
+        }
+        com.limelight.heokami.editor.canvas.EditSession session = editSession();
+        return session != null && session.onBack();
+    }
+
     public VirtualKeyboard(ControllerHandler controllerHandler, NvConnection conn, FrameLayout layout, final Game context) {
         this.controllerHandler = controllerHandler;
         this.conn = conn;
@@ -121,28 +167,12 @@ public class VirtualKeyboard {
             if (pref.enableSafeSettingsButton) {
                 buttonConfigure.setOnClickListener(null);
                 buttonConfigure.setOnLongClickListener(v -> {
-                    String message;
-                    if (currentMode == ControllerMode.Active){
-                        currentMode = ControllerMode.NewSettingButtons;
-                        if (pref.enableGridLayout){
-                            gameGridLines.show();
-                        }
-                        showEditingOverlay();
-                        message = context.getString(R.string.controller_mode_new_setting_button);
-                    }else {
-                        currentMode = ControllerMode.Active;
-                        VirtualKeyboardConfigurationLoader.saveProfile(VirtualKeyboard.this, context);
-                        if (gameGridLines != null) {
-                            gameGridLines.hide();
-                        }
-                        hideEditingOverlay();
-                        message = context.getString(R.string.controller_mode_active_buttons);
+                    if (currentMode == ControllerMode.Active) {
+                        enterEditMode();
+                    } else {
+                        exitEditMode();
                     }
-                    context.postNotification(message, 2000);
                     buttonConfigure.invalidate();
-                    for (VirtualKeyboardElement element : elements) {
-                        element.invalidate();
-                    }
                     return true;
                 });
             } else {
@@ -150,22 +180,13 @@ public class VirtualKeyboard {
                 buttonConfigure.setOnClickListener(v -> {
                     String message;
                     if (pref.enableNewSettingButton){
-                        if (currentMode == ControllerMode.Active){
-                            currentMode = ControllerMode.NewSettingButtons;
-                            if (pref.enableGridLayout){
-                                gameGridLines.show();
-                            }
-                            showEditingOverlay();
-                            message = context.getString(R.string.controller_mode_new_setting_button);
-                        }else {
-                            currentMode = ControllerMode.Active;
-                            VirtualKeyboardConfigurationLoader.saveProfile(VirtualKeyboard.this, context);
-                            if (gameGridLines != null) {
-                                gameGridLines.hide();
-                            }
-                            hideEditingOverlay();
-                            message = context.getString(R.string.controller_mode_active_buttons);
+                        if (currentMode == ControllerMode.Active) {
+                            enterEditMode();
+                        } else {
+                            exitEditMode();
                         }
+                        buttonConfigure.invalidate();
+                        return;
                     }else {
                         if (currentMode == ControllerMode.Active){
                             currentMode = ControllerMode.MoveButtons;
@@ -735,6 +756,9 @@ public class VirtualKeyboard {
         // 若仍处于编辑模式，则在重建元素后恢复编辑遮罩，避免用户保存后遮罩消失
         if (shouldRestoreEditingOverlay) {
             showEditingOverlay();
+            if (editSession != null) {
+                editSession.onLayoutRebuilt();
+            }
         }
     }
 
@@ -760,6 +784,12 @@ public class VirtualKeyboard {
         // 遮罩（半透明全屏）
         editingOverlay = new View(context);
         editingOverlay.setBackgroundColor(0x4D000000);
+        // Tapping empty space drops the selection (the hint now lives under the toolbar).
+        editingOverlay.setOnClickListener(v -> {
+            if (editSession != null) {
+                editSession.select(null);
+            }
+        });
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
@@ -775,17 +805,8 @@ public class VirtualKeyboard {
         rootLayout.addView(tipContainer, Math.min(insertIndex + 1, rootLayout.getChildCount()), tlp);
         editingContainer = tipContainer;
 
-        // 提示文字
+        // The editing hint is shown under the edit toolbar now (EditSession).
         editingTip = new TextView(context);
-        editingTip.setText(context.getString(R.string.vk_editing_tip));
-        editingTip.setTextColor(0xFFFFFFFF);
-        editingTip.setTextSize(18);
-        editingTip.setGravity(Gravity.CENTER);
-        tipContainer.addView(editingTip, new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        ));
 
         // 注意：不再 bringToFront，避免盖住虚拟键盘与菜单
         // 返回按钮逻辑保持原有，由菜单处理
@@ -825,7 +846,10 @@ public class VirtualKeyboard {
                 }
             }
             showEditingOverlay();
-            context.postNotification(context.getString(R.string.controller_mode_new_setting_button), 2000);
+            com.limelight.heokami.editor.canvas.EditSession session = editSession();
+            if (session != null) {
+                session.start();
+            }
             for (VirtualKeyboardElement element : elements) {
                 element.invalidate();
             }
@@ -835,6 +859,9 @@ public class VirtualKeyboard {
     // 提供统一退出编辑模式的方法，供菜单调用
     public void exitEditMode() {
         if (currentMode != ControllerMode.Active) {
+            if (editSession != null) {
+                editSession.stop();
+            }
             currentMode = ControllerMode.Active;
             VirtualKeyboardConfigurationLoader.saveProfile(VirtualKeyboard.this, context);
             GameGridLines gameGridLines = context.getGameGridLines();

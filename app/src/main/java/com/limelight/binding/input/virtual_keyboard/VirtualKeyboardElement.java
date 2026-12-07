@@ -37,6 +37,8 @@ public abstract class VirtualKeyboardElement extends View {
     public JSONObject buttonData;
     public Boolean isHide = false;
     public int group = -1;
+    private int pressedLeft;
+    private int pressedTop;
     private boolean edgeCollapsed = false;
     private int edgeCollapsedSide = VirtualKeyboard.EDGE_NONE;
     private int visibilityBeforeEdgeCollapse = VISIBLE;
@@ -390,7 +392,10 @@ public abstract class VirtualKeyboardElement extends View {
                 position_pressed_y = event.getY();
                 startSize_x = getWidth();
                 startSize_y = getHeight();
+                pressedLeft = getLeftMargin();
+                pressedTop = getTopMargin();
 
+                virtualKeyboard.onEditElementPressed(this);
                 if (virtualKeyboard.getControllerMode() == VirtualKeyboard.ControllerMode.MoveButtons){
                     actionEnableMove();
                 }
@@ -436,7 +441,12 @@ public abstract class VirtualKeyboardElement extends View {
             case MotionEvent.ACTION_CANCEL:
             case MotionEvent.ACTION_UP: {
                 actionCancel();
-                virtualKeyboard.addHistory();
+                // Only a real move or resize is an undo step; a tap that selects is not.
+                if (getLeftMargin() != pressedLeft || getTopMargin() != pressedTop
+                        || getLayoutParams().width != startSize_x || getLayoutParams().height != startSize_y) {
+                    virtualKeyboard.addHistory();
+                }
+                virtualKeyboard.onEditElementReleased(this);
                 return true;
             }
             default: {

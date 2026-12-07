@@ -175,7 +175,6 @@
     <string name="hotkey_run_failed">Failed to run custom hotkey</string>
     <string name="macro_editor_open_failed">Failed to open macro editor</string>
     <string name="vk_not_ready">Virtual keyboard not ready</string>
-    <string name="vk_editing_tip">Editing mode\nTap to move · long-press to resize · double-tap for settings</string>
     <string name="vk_style_copied">Appearance style copied (saved to system clipboard)</string>
     <string name="vk_style_copy_failed">Failed to copy appearance style: %1$s</string>
     <string name="vk_style_clipboard_empty">Style clipboard is empty; nothing to paste</string>

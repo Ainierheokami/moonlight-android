@@ -641,6 +641,22 @@ public final class VirtualKeyboardElementFactory {
         );
     }
 
+    /** A button the user adds while editing: like {@link #addButton}, then moved to a free spot near the middle and selected. */
+    public static void addButtonByUser(final VirtualKeyboard virtualKeyboard, final Context context,
+                                       Integer buttonId,
+                                       String vkCode,
+                                       String buttonName,
+                                       VirtualKeyboardElement.ButtonType buttonType,
+                                       JSONObject buttonData
+    ) throws JSONException {
+        addButton(virtualKeyboard, context, buttonId, vkCode, buttonName, buttonType, buttonData);
+        DisplayMetrics screen = context.getResources().getDisplayMetrics();
+        int height = screen.heightPixels;
+        virtualKeyboard.onElementCreatedByUser(virtualKeyboard.getElementByElementId(buttonId),
+                screen.widthPixels / 2 - screenScale(TEST_WIDTH, height) / 2,
+                screen.heightPixels / 2 - screenScale(TEST_HEIGHT, height) / 2);
+    }
+
     public static void copyButton(final VirtualKeyboard virtualKeyboard, final VirtualKeyboardElement element, final Context context){
         int newElementId = virtualKeyboard.getLastElementId() + 1;
 
@@ -671,5 +687,7 @@ public final class VirtualKeyboardElementFactory {
         newElement.setRadius(element.radius);
         newElement.setOpacity(element.opacity);
         newElement.setHide(element.isHide);
+        // Editing: next to the original instead of on top of it, and selected.
+        virtualKeyboard.onElementCreatedByUser(newElement, element.getLeftMargin() + element.getWidth() + (int) (12 * context.getResources().getDisplayMetrics().density), element.getTopMargin());
     }
 }

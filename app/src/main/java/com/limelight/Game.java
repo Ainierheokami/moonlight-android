@@ -5528,7 +5528,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             changeTouchMode(temporaryTouchMode);
         }
 
-        if (virtualKeyboard != null && virtualKeyboard.getControllerMode() != VirtualKeyboard.ControllerMode.Active){
+        if (virtualKeyboard != null && virtualKeyboard.getControllerMode() == VirtualKeyboard.ControllerMode.NewSettingButtons) {
+            // The edit toolbar holds the editor's actions; Back drops the selection, then leaves editing.
+            virtualKeyboard.onEditBack();
+        } else if (virtualKeyboard != null && virtualKeyboard.getControllerMode() != VirtualKeyboard.ControllerMode.Active){
             new com.limelight.heokami.EditMenu(this, virtualKeyboard);
         }else {
             new GameMenu(this, conn, side);

@@ -215,9 +215,33 @@ class ButtonEditor(
         addSpacerTo(behaviorTabContent, 6)
         val behaviorSection = addCollapsibleSectionTo(behaviorTabContent, context.getString(R.string.virtual_keyboard_section_behavior), true)
         val vkLayout = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
-        val vkCodeEditText = EditText(context).apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f); inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_vk_code_hint) }
-        val vkCodeButton = Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_vk_code_button); setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) } }
-        vkLayout.addView(vkCodeEditText); vkLayout.addView(vkCodeButton)
+        // The key is chosen from the on-screen keyboard (the chip shows its name); the raw code stays
+        // editable in the small field for keys the picker doesn't list.
+        val vkCodeEditText = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_vk_code_hint); textSize = 13f }
+        val vkCodeButton = Button(context).apply { isAllCaps = false; setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) } }
+        var keyChipForKeys = true
+        val refreshKeyChip = {
+            val code = vkCodeEditText.text?.toString()?.trim()?.toIntOrNull()
+            vkCodeButton.text = if (!keyChipForKeys) {
+                "JOY_CODE ›"
+            } else {
+                val name = code?.let { c -> VirtualKeyboardVkCode.VKCode.values().firstOrNull { it.code == c } }
+                    ?.let { it.keyName ?: it.name.removePrefix("VK_") }
+                when {
+                    code == null -> context.getString(R.string.vke_pick_key)
+                    name != null -> context.getString(R.string.vke_key_chip, name)
+                    else -> context.getString(R.string.vke_key_chip, "#$code")
+                }
+            }
+        }
+        vkCodeEditText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { refreshKeyChip() }
+        })
+        refreshKeyChip()
+        vkLayout.addView(vkCodeButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        vkLayout.addView(vkCodeEditText, LinearLayout.LayoutParams((96 * context.resources.displayMetrics.density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // 类型选择 Tabs
         var selectedButtonType = VirtualKeyboardElement.ButtonType.Button
@@ -248,9 +272,9 @@ class ButtonEditor(
         typeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {
                 when (tab?.position) {
-                    0 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.Button; vkCodeButton.text = context.getString(R.string.virtual_keyboard_menu_vk_code_button); vkCodeButton.setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) }; vkCodeButton.visibility = View.VISIBLE; vkCodeEditText.visibility = View.VISIBLE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
+                    0 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.Button; keyChipForKeys = true; refreshKeyChip(); vkCodeButton.setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) }; vkCodeButton.visibility = View.VISIBLE; vkCodeEditText.visibility = View.VISIBLE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
                     1 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.HotKeys; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
-                    2 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.JoyStick; vkCodeButton.text = "JOY_CODE"; vkCodeButton.setOnClickListener { VirtualKeyboardMenu.showJoyStickVKCodeDialog(context, buttonTextEditText, vkCodeEditText) }; vkCodeButton.visibility = View.VISIBLE; vkCodeEditText.visibility = View.VISIBLE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
+                    2 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.JoyStick; keyChipForKeys = false; refreshKeyChip(); vkCodeButton.setOnClickListener { VirtualKeyboardMenu.showJoyStickVKCodeDialog(context, buttonTextEditText, vkCodeEditText) }; vkCodeButton.visibility = View.VISIBLE; vkCodeEditText.visibility = View.VISIBLE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
                     3 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.TouchPad; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(true); setRightClickOptionsVisible(false) }
                     4 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.MouseWheel; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false); if (buttonTextEditText.text.isNullOrBlank()) buttonTextEditText.setText(context.getString(R.string.virtual_keyboard_mouse_wheel_label)) }
                     5 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.RightClickModifier; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(true); if (buttonTextEditText.text.isNullOrBlank()) buttonTextEditText.setText(context.getString(R.string.virtual_keyboard_right_click_modifier_label)) }
@@ -695,10 +719,12 @@ class ButtonEditor(
                 if (element != null) {
                     element!!.apply { elementId = buttonId; text = buttonText; vk_code = vkCode; this.radius = radius; this.group = group; buttonType = selectedButtonType; setButtonData(data); invalidate() }
                 } else {
-                    VirtualKeyboardElementFactory.addButton(virtualKeyboard, context, buttonId, vkCode, buttonText, selectedButtonType, data)
+                    VirtualKeyboardElementFactory.addButtonByUser(virtualKeyboard, context, buttonId, vkCode, buttonText, selectedButtonType, data)
                 }
                 VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
                 virtualKeyboard.refreshLayout()
+                // The rebuilt layout has new views: keep the edited (or new) button selected.
+                virtualKeyboard.selectElementById(buttonId)
                 dialogHandle.remove()
                 virtualKeyboard.hideEdgeHotZonePreview()
             } catch (e: Exception) {

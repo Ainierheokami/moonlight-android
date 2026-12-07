@@ -523,7 +523,6 @@
     <string name="hotkey_run_failed">執行自訂熱鍵失敗</string>
     <string name="macro_editor_open_failed">開啟巨集編輯器失敗</string>
     <string name="vk_not_ready">虛擬鍵盤尚未就緒</string>
-    <string name="vk_editing_tip">編輯模式中\n點擊移動 長按縮放 雙擊設定</string>
     <string name="vk_style_copied">已複製外觀樣式（已寫入系統剪貼簿）</string>
     <string name="vk_style_copy_failed">複製外觀樣式失敗：%1$s</string>
     <string name="vk_style_clipboard_empty">樣式剪貼簿為空，無法貼上</string>
