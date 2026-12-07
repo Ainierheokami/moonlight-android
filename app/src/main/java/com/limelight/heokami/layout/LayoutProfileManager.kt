@@ -15,19 +15,19 @@ object LayoutProfileManager {
     private const val DIR_NAME = "layout_profiles"
 
     @Volatile
-    private var repository: LayoutProfileRepository? = null
+    private var repository: KeyboardLayoutStore? = null
 
     private fun dir(context: Context) = File(context.applicationContext.filesDir, DIR_NAME)
 
-    fun workingCopy(context: Context): LayoutProfileRepository.WorkingCopy =
+    fun workingCopy(context: Context): KeyboardLayoutStore.WorkingCopy =
         OskWorkingCopy(context.applicationContext)
 
     /** The repository, created and (on first run) seeded from the current keyboard layout. */
     @Synchronized
-    fun get(context: Context): LayoutProfileRepository {
+    fun get(context: Context): KeyboardLayoutStore {
         repository?.let { return it }
         val app = context.applicationContext
-        val repo = LayoutProfileRepository(dir(app))
+        val repo = KeyboardLayoutStore(dir(app))
         repo.ensureInitialized(workingCopy(app), app.getString(R.string.layout_default_name))
         repository = repo
         return repo
@@ -50,6 +50,31 @@ object LayoutProfileManager {
     fun switchTo(context: Context, id: String): Boolean {
         val app = context.applicationContext
         return get(app).switchTo(id, workingCopy(app))
+    }
+
+    /**
+     * Imports layout text into the store (see [KeyboardLayoutStore.importText]). Throws
+     * [LayoutFormat.InvalidLayoutException] without changing anything when it is not a layout.
+     */
+    @JvmStatic
+    @Throws(LayoutFormat.InvalidLayoutException::class)
+    fun importText(context: Context, text: String, mode: KeyboardLayoutStore.ImportMode, name: String?): KeyboardLayoutStore.ImportResult {
+        val app = context.applicationContext
+        return get(app).importText(text, mode, name, workingCopy(app))
+    }
+
+    /** The active layout as layout file text, or null if it cannot be written. */
+    @JvmStatic
+    fun exportActive(context: Context): String? {
+        val app = context.applicationContext
+        val repo = get(app)
+        val id = repo.getActiveId() ?: return null
+        return try {
+            repo.exportText(id, workingCopy(app))
+        } catch (e: org.json.JSONException) {
+            Log.w(TAG, "Unable to export the active keyboard layout", e)
+            null
+        }
     }
 
     /** Makes the repository re-read the files (after a backup restore replaced them). */

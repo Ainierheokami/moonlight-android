@@ -47,7 +47,7 @@ object LayoutProfileDialogs {
             .show()
     }
 
-    private fun bindingHint(activity: Activity, repo: LayoutProfileRepository, id: String, stream: StreamContext?): String {
+    private fun bindingHint(activity: Activity, repo: KeyboardLayoutStore, id: String, stream: StreamContext?): String {
         val tags = ArrayList<String>()
         if (repo.getGlobalBinding() == id) tags.add(activity.getString(R.string.layout_tag_global))
         if (stream?.computerUuid != null && repo.getComputerBinding(stream.computerUuid) == id) {

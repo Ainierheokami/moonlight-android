@@ -49,7 +49,7 @@ import com.limelight.heokami.hostdisplay.HostDisplayStore;
 import com.limelight.heokami.hostdisplay.HostDisplays;
 import com.limelight.heokami.layout.LayoutProfileDialogs;
 import com.limelight.heokami.layout.LayoutProfileManager;
-import com.limelight.heokami.layout.LayoutProfileRepository;
+import com.limelight.heokami.layout.KeyboardLayoutStore;
 import com.limelight.R;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.nvstream.NvConnection;
@@ -516,9 +516,9 @@ public class GameMenuFragment extends Fragment {
         wrap.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LayoutProfileRepository repo = LayoutProfileManager.INSTANCE.get(game);
+        KeyboardLayoutStore repo = LayoutProfileManager.INSTANCE.get(game);
         String activeId = repo.getActiveId();
-        for (LayoutProfileRepository.Profile profile : repo.list()) {
+        for (KeyboardLayoutStore.Profile profile : repo.list()) {
             TextView chip = createPill(profile.name, profile.id.equals(activeId));
             chip.setOnClickListener(v -> switchKeyboardLayout(profile.id));
             row.addView(chip, pillParams());

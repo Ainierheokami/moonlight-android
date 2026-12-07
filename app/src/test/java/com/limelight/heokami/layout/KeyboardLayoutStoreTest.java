@@ -20,11 +20,11 @@ import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-public class LayoutProfileRepositoryTest {
+public class KeyboardLayoutStoreTest {
     @Rule
     public TemporaryFolder tmp = new TemporaryFolder();
 
-    private static final class FakeWorkingCopy implements LayoutProfileRepository.WorkingCopy {
+    private static final class FakeWorkingCopy implements KeyboardLayoutStore.WorkingCopy {
         Map<Integer, String> data = new TreeMap<>();
 
         @Override
@@ -42,7 +42,7 @@ public class LayoutProfileRepositoryTest {
     private FakeWorkingCopy wc;
     private AtomicInteger idCounter;
     private AtomicLong time;
-    private LayoutProfileRepository repo;
+    private KeyboardLayoutStore repo;
 
     @Before
     public void setUp() throws Exception {
@@ -53,8 +53,8 @@ public class LayoutProfileRepositoryTest {
         repo = newRepo();
     }
 
-    private LayoutProfileRepository newRepo() {
-        return new LayoutProfileRepository(dir, () -> "p" + idCounter.incrementAndGet(), time::incrementAndGet);
+    private KeyboardLayoutStore newRepo() {
+        return new KeyboardLayoutStore(dir, () -> "p" + idCounter.incrementAndGet(), time::incrementAndGet);
     }
 
     private static String element(String text) {
@@ -72,7 +72,7 @@ public class LayoutProfileRepositoryTest {
         assertEquals(wc.data, wc.read());
 
         // a fresh instance reads the same state back from disk
-        LayoutProfileRepository again = newRepo();
+        KeyboardLayoutStore again = newRepo();
         again.ensureInitialized(new FakeWorkingCopy(), "ignored");
         assertEquals(1, again.list().size());
         assertEquals(repo.getActiveId(), again.getActiveId());
@@ -84,7 +84,7 @@ public class LayoutProfileRepositoryTest {
         repo.ensureInitialized(wc, "Default");
         String first = repo.getActiveId();
 
-        LayoutProfileRepository.Profile blank = repo.createBlank("Gaming");
+        KeyboardLayoutStore.Profile blank = repo.createBlank("Gaming");
         assertTrue(repo.switchTo(blank.id, wc));
         assertTrue(wc.data.isEmpty());
         assertEquals(blank.id, repo.getActiveId());
@@ -111,7 +111,7 @@ public class LayoutProfileRepositoryTest {
     public void switchFailsAndKeepsStateWhenTheTargetFileIsMissing() {
         wc.data.put(1, element("A"));
         repo.ensureInitialized(wc, "Default");
-        LayoutProfileRepository.Profile other = repo.createBlank("Other");
+        KeyboardLayoutStore.Profile other = repo.createBlank("Other");
         assertTrue(new File(dir, other.id + ".json").delete());
 
         assertFalse(repo.switchTo(other.id, wc));
@@ -126,7 +126,7 @@ public class LayoutProfileRepositoryTest {
         String original = repo.getActiveId();
         wc.data.put(2, element("B"));            // unsaved edit on the original
 
-        LayoutProfileRepository.Profile fork = repo.saveWorkingCopyAsNew("Fork", wc);
+        KeyboardLayoutStore.Profile fork = repo.saveWorkingCopyAsNew("Fork", wc);
         assertEquals(fork.id, repo.getActiveId());
         assertEquals(2, repo.list().size());
 
@@ -141,7 +141,7 @@ public class LayoutProfileRepositoryTest {
         repo.ensureInitialized(wc, "Default");
         wc.data.put(2, element("B"));
 
-        LayoutProfileRepository.Profile copy = repo.duplicate(repo.getActiveId(), "Copy", wc);
+        KeyboardLayoutStore.Profile copy = repo.duplicate(repo.getActiveId(), "Copy", wc);
         assertNotNull(copy);
         assertNotEquals(repo.getActiveId(), copy.id);
         assertTrue(repo.switchTo(copy.id, wc));
@@ -161,7 +161,7 @@ public class LayoutProfileRepositoryTest {
     @Test
     public void renameKeepsTheNameUniqueButAllowsKeepingItsOwn() {
         repo.ensureInitialized(wc, "Default");
-        LayoutProfileRepository.Profile a = repo.createBlank("A");
+        KeyboardLayoutStore.Profile a = repo.createBlank("A");
         repo.createBlank("B");
         assertTrue(repo.rename(a.id, "A"));
         assertEquals("A", repo.get(a.id).name);
@@ -182,7 +182,7 @@ public class LayoutProfileRepositoryTest {
         wc.data.put(1, element("A"));
         repo.ensureInitialized(wc, "Default");
         String first = repo.getActiveId();
-        LayoutProfileRepository.Profile other = repo.createBlank("Other");
+        KeyboardLayoutStore.Profile other = repo.createBlank("Other");
         repo.switchTo(other.id, wc);
         repo.bindGlobal(other.id);
         repo.bindComputer("pc1", other.id);
@@ -202,12 +202,12 @@ public class LayoutProfileRepositoryTest {
         wc.data.put(1, element("A"));
         repo.ensureInitialized(wc, "Default");
         String first = repo.getActiveId();
-        LayoutProfileRepository.Profile other = repo.createBlank("Other");
+        KeyboardLayoutStore.Profile other = repo.createBlank("Other");
         wc.data.put(2, element("B"));
 
         assertTrue(repo.delete(other.id, wc));
         assertEquals(first, repo.getActiveId());
-        LayoutProfileRepository.Profile blank = repo.createBlank("Z");
+        KeyboardLayoutStore.Profile blank = repo.createBlank("Z");
         repo.switchTo(blank.id, wc);
         repo.switchTo(first, wc);
         assertEquals(2, wc.data.size());
@@ -251,7 +251,7 @@ public class LayoutProfileRepositoryTest {
         wc.data.put(1, element("A"));
         repo.ensureInitialized(wc, "Default");
         String def = repo.getActiveId();
-        LayoutProfileRepository.Profile other = repo.createBlank("Other");
+        KeyboardLayoutStore.Profile other = repo.createBlank("Other");
 
         assertEquals(def, repo.applyForSession("pc1", 5, "Steam", wc));
         assertEquals(1, wc.data.size());
@@ -277,12 +277,12 @@ public class LayoutProfileRepositoryTest {
     public void everythingSurvivesAReload() {
         wc.data.put(1, element("A"));
         repo.ensureInitialized(wc, "Default");
-        LayoutProfileRepository.Profile other = repo.createBlank("Other");
+        KeyboardLayoutStore.Profile other = repo.createBlank("Other");
         repo.bindGlobal(other.id);
         repo.bindComputer("pc1", other.id);
         repo.bindApp("pc1", 5, "Steam", other.id);
 
-        LayoutProfileRepository again = newRepo();
+        KeyboardLayoutStore again = newRepo();
         again.ensureInitialized(new FakeWorkingCopy(), "ignored");
         assertEquals(2, again.list().size());
         assertEquals(other.id, again.getGlobalBinding());
@@ -299,7 +299,7 @@ public class LayoutProfileRepositoryTest {
             w.write("{ this is not json");
         }
 
-        LayoutProfileRepository again = newRepo();
+        KeyboardLayoutStore again = newRepo();
         again.ensureInitialized(wc, "Recovered");
         assertEquals(1, again.list().size());
         assertEquals("Recovered", again.getActive().name);
@@ -314,7 +314,7 @@ public class LayoutProfileRepositoryTest {
         String text = repo.exportText(repo.getActiveId(), wc);
         assertTrue(text.contains("ELEMENT_ID"));
 
-        LayoutProfileRepository.Profile imported = repo.importProfile("Imported", text);
+        KeyboardLayoutStore.Profile imported = repo.importProfile("Imported", text);
         repo.switchTo(imported.id, wc);
         assertEquals(2, wc.data.size());
         assertTrue(wc.data.get(3).contains("\"C\""));
@@ -324,7 +324,7 @@ public class LayoutProfileRepositoryTest {
     @Test
     public void legacyFlatLayoutTextCanBeImported() throws Exception {
         String legacy = "{\"1\":" + element("A") + ",\"2\":" + element("B") + ",\"junk\":\"x\"}";
-        Map<Integer, String> parsed = LayoutProfileRepository.parseLayoutText(legacy);
+        Map<Integer, String> parsed = KeyboardLayoutStore.parseLayoutText(legacy);
         assertEquals(2, parsed.size());
         assertTrue(parsed.get(2).contains("\"B\""));
     }

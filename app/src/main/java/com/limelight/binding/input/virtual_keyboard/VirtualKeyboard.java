@@ -35,6 +35,8 @@ import com.limelight.nvstream.input.KeyboardPacket;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.binding.input.ControllerHandler;
 
+import org.json.JSONException;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -945,7 +947,12 @@ public class VirtualKeyboard {
             historyIndex = Math.max(0, Math.min(historyIndex, historyElements.size() - 1));
         }
         String nowElements = historyElements.get(historyIndex);
-        VirtualKeyboardConfigurationLoader.loadForFile(context, nowElements);
+        try {
+            VirtualKeyboardConfigurationLoader.restoreWorkingCopy(context, nowElements);
+        } catch (JSONException e) {
+            Log.e("vk", "Unable to restore an undo snapshot", e);
+            return;
+        }
         refreshLayout();
     }
 
@@ -989,7 +996,7 @@ public class VirtualKeyboard {
 
             // 添加新的历史记录
             Log.d("vk", "添加新的历史："+historyIndex+" size: "+historyElements.size());
-            historyElements.add(VirtualKeyboardConfigurationLoader.saveToFile(context));  // 深拷贝元素
+            historyElements.add(VirtualKeyboardConfigurationLoader.snapshotWorkingCopy(context));  // 深拷贝元素
             historyIndex = historyElements.size() - 1;
             Log.d("vk", "添加新的历史后："+historyIndex+" size: "+historyElements.size());
         }catch (Exception e){
