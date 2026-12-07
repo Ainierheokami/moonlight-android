@@ -1874,8 +1874,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     // EasyTier: @data14-17, and @data11/12 from the tunnel's own counters
                     com.limelight.heokami.easytier.EasyTierStreamMonitor.templateValues(context,
                             lastPayloadMBps(inputRateMBps, audioInputRateMBps), data);
-                    String result = TemplateRenderer.render(template, data,
+                    java.util.Set<String> flags = new java.util.HashSet<>(
                             com.limelight.heokami.easytier.EasyTierStreamMonitor.templateFlags());
+                    if (com.limelight.heokami.mic.FoundationMicrophone.isRecording()) {
+                        flags.add(TemplateRenderer.FLAG_MIC);
+                    }
+                    // For the overlay's state icons (@icon(net), @icon(route), …).
+                    com.limelight.heokami.perf.PerfStatus.update((int) (rttInfo >> 32),
+                            lastTwo.totalFrames > 0 ? (float) lastTwo.framesLost / lastTwo.totalFrames * 100 : -1f,
+                            flags.contains(TemplateRenderer.FLAG_DIRECT) ? com.limelight.heokami.perf.PerfStatus.ROUTE_DIRECT
+                                    : flags.contains(TemplateRenderer.FLAG_RELAY) ? com.limelight.heokami.perf.PerfStatus.ROUTE_RELAY
+                                    : com.limelight.heokami.perf.PerfStatus.ROUTE_NONE);
+                    String result = TemplateRenderer.render(template, data, flags);
                     perfListener.onPerfUpdate(result);
                 }
             }

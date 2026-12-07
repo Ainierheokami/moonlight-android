@@ -16,4 +16,10 @@
     <string name="vke_hint">Tap a button to select it · drag to move · drag a corner to resize</string>
     <string name="vke_pick_key">Choose a key ›</string>
     <string name="vke_key_chip">Key: %1$s ›</string>
+    <string name="vke_on">On</string>
+    <string name="vke_off">Off</string>
+    <string name="perf_template_preview">Preview</string>
+    <string name="perf_template_sample_good">Good</string>
+    <string name="perf_template_sample_fair">Fair</string>
+    <string name="perf_template_sample_poor">Poor</string>
 </resources>

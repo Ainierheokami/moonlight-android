@@ -12,6 +12,4 @@
     <string name="mic_unmuted">麥克風已開啟</string>
     <string name="ds5_as_dualsense_title">以 DualSense 身分連接手把（基地版）</string>
     <string name="ds5_as_dualsense_summary">所有手把都按 PlayStation 手把上報；基地版 Sunshine 會在主機上建立原生 DualSense，遊戲顯示 PS 按鍵提示並可使用體感。遊戲設定的玩家指示燈和燈條亮度會顯示在支援的手把上（Android 12 以上）。</string>
-    <string name="mic_indicator_title">顯示麥克風指示</string>
-    <string name="mic_indicator_summary">開啟時在串流畫面頂部顯示一個小麥克風，音量條隨說話變化，靜音時變紅。</string>
 </resources>

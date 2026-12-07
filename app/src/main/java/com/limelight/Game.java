@@ -525,6 +525,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // The simple performance overlay's "@mic" follows the microphone level live.
+        foundationMicrophone.addListener(perfMicUpdate);
 
         UiHelper.setLocale(this);
 
@@ -3839,7 +3841,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         touchTestPanel.show();
         // No host: the microphone records and drives its indicator without sending anything.
         if (prefConfig.foundationMicrophone) {
-            foundationMicrophone.prepare(true, prefConfig.foundationMicrophoneIndicator);
+            foundationMicrophone.prepare(true);
             foundationMicrophone.startPreview();
         }
     }
@@ -4846,7 +4848,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             decoderRenderer.setRenderTarget(holder);
             audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
             audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
-            foundationMicrophone.prepare(prefConfig.foundationMicrophone, prefConfig.foundationMicrophoneIndicator);
+            foundationMicrophone.prepare(prefConfig.foundationMicrophone);
         com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
             conn.start(audioRenderer, decoderRenderer, Game.this);
         }
@@ -5051,9 +5053,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                performanceOverlayView.setText(text);
+                lastPerfText = text;
+                showPerfText();
             }
         });
+    }
+
+    // The overlay text as rendered (once a second); "@mic" in it is filled in live.
+    private String lastPerfText = null;
+    private final Runnable perfMicUpdate = this::showPerfText;
+
+    private void showPerfText() {
+        if (performanceOverlayView == null || lastPerfText == null) {
+            return;
+        }
+        CharSequence text = com.limelight.heokami.mic.MicLevelText.fill(this, lastPerfText, foundationMicrophone);
+        text = com.limelight.heokami.perf.PerfIcons.apply(this, text, performanceOverlayView.getTextSize(),
+                performanceOverlayView.getCurrentTextColor(), foundationMicrophone);
+        performanceOverlayView.setText(text);
     }
 
     @Override
@@ -5937,7 +5954,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         Log.i("MoonReconnect", "[Game] startConnection: conn.start");
         audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
         audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
-        foundationMicrophone.prepare(prefConfig.foundationMicrophone, prefConfig.foundationMicrophoneIndicator);
+        foundationMicrophone.prepare(prefConfig.foundationMicrophone);
         com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
         conn.start(audioRenderer, decoderRenderer, Game.this);
     }

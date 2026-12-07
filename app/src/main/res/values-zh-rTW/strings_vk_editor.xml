@@ -16,4 +16,10 @@
     <string name="vke_hint">點按按鍵選取 · 拖動移動 · 拖動角點調整大小</string>
     <string name="vke_pick_key">選擇按鍵 ›</string>
     <string name="vke_key_chip">按鍵：%1$s ›</string>
+    <string name="vke_on">開</string>
+    <string name="vke_off">關</string>
+    <string name="perf_template_preview">預覽</string>
+    <string name="perf_template_sample_good">良好</string>
+    <string name="perf_template_sample_fair">一般</string>
+    <string name="perf_template_sample_poor">較差</string>
 </resources>

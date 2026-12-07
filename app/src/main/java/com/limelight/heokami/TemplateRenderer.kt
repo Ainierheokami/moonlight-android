@@ -12,7 +12,9 @@ object TemplateRenderer {
     const val FLAG_EASYTIER = "et"
     const val FLAG_DIRECT = "direct"
     const val FLAG_RELAY = "relay"
-    private val KNOWN_FLAGS = setOf(FLAG_EASYTIER, FLAG_DIRECT, FLAG_RELAY)
+    /** The Foundation microphone is on; `@mic` (filled in live by the stream screen) shows its level. */
+    const val FLAG_MIC = "mic"
+    private val KNOWN_FLAGS = setOf(FLAG_EASYTIER, FLAG_DIRECT, FLAG_RELAY, FLAG_MIC)
 
     private val OPTIONAL_PART = Regex("""\{(!?)([A-Za-z]+):([^{}]*)\}""")
 

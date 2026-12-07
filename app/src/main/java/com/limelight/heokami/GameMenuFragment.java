@@ -1034,6 +1034,10 @@ public class GameMenuFragment extends Fragment {
         if (action.iconRes != 0) {
             button.setCompoundDrawablesWithIntrinsicBounds(action.iconRes, 0, 0, 0);
             button.setCompoundDrawablePadding(dp(8));
+            // The microphone item's icon shows the live level (or muted).
+            if ("foundation_mic".equals(action.id) && realGame != null && realGame.getFoundationMicrophone() != null) {
+                com.limelight.heokami.mic.MicLevelDrawable.attach(button, realGame.getFoundationMicrophone());
+            }
         }
         if (isDemo() && !"section_order".equals(action.id)) {
             button.setOnClickListener(v -> showDemoNotice());
