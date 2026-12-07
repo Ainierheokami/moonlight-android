@@ -44,7 +44,7 @@ android {
     defaultConfig {
         minSdk 21
         //noinspection OldTargetApi
-        targetSdk 34
+        targetSdk 35
 
         def baseVersion = "12.1"
         def customTag = "-heokami-" + buildStamp

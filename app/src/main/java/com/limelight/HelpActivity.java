@@ -37,6 +37,8 @@ public class HelpActivity extends Activity {
         }
 
         webView = new WebView(this);
+        // Android 15 draws apps edge-to-edge: keep the page clear of the system bars
+        webView.setFitsSystemWindows(true);
         setContentView(webView);
 
         // These allow the user to zoom the page
