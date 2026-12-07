@@ -79,6 +79,7 @@ public class PreferenceConfiguration {
     public static final String DEFAULT_TOUCHPAD_SENSITIVITY_PREF_STRING = "seekbar_default_touchpad_sensitivity";
     private static final String ENABLE_AUDIO_FX_PREF_STRING = "checkbox_enable_audiofx";
     public static final String FOUNDATION_MICROPHONE_PREF_STRING = "checkbox_foundation_microphone";
+    public static final String FOUNDATION_MIC_INDICATOR_PREF_STRING = "checkbox_foundation_mic_indicator";
     public static final String GAMEPAD_AS_DUALSENSE_PREF_STRING = "checkbox_gamepad_as_dualsense";
     private static final String REDUCE_REFRESH_RATE_PREF_STRING = "checkbox_reduce_refresh_rate";
     private static final String FULL_RANGE_PREF_STRING = "checkbox_full_range";
@@ -226,6 +227,7 @@ public class PreferenceConfiguration {
     public boolean enableAudioFx;
     /** Foundation Sunshine (基地版): send the phone microphone to the host. */
     public boolean foundationMicrophone;
+    public boolean foundationMicrophoneIndicator;
     /** Report every gamepad as a PlayStation controller (a DualSense on Foundation Sunshine). */
     public boolean gamepadAsDualSense;
     public boolean reduceRefreshRate;
@@ -758,6 +760,7 @@ public class PreferenceConfiguration {
         config.absoluteMouseMode = prefs.getBoolean(ABSOLUTE_MOUSE_MODE_PREF_STRING, DEFAULT_ABSOLUTE_MOUSE_MODE);
         config.enableAudioFx = prefs.getBoolean(ENABLE_AUDIO_FX_PREF_STRING, DEFAULT_ENABLE_AUDIO_FX);
         config.foundationMicrophone = prefs.getBoolean(FOUNDATION_MICROPHONE_PREF_STRING, false);
+        config.foundationMicrophoneIndicator = prefs.getBoolean(FOUNDATION_MIC_INDICATOR_PREF_STRING, true);
         config.gamepadAsDualSense = prefs.getBoolean(GAMEPAD_AS_DUALSENSE_PREF_STRING, false);
         config.reduceRefreshRate = prefs.getBoolean(REDUCE_REFRESH_RATE_PREF_STRING, DEFAULT_REDUCE_REFRESH_RATE);
         config.fullRange = prefs.getBoolean(FULL_RANGE_PREF_STRING, DEFAULT_FULL_RANGE);

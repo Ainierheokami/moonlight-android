@@ -3837,6 +3837,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 prefConfig.edgeMenuHotZoneDp, prefConfig.edgeMenuSwipeThresholdDp));
         touchTestPanel = new TouchTestPanel(this, log, this::finish);
         touchTestPanel.show();
+        // No host: the microphone records and drives its indicator without sending anything.
+        if (prefConfig.foundationMicrophone) {
+            foundationMicrophone.prepare(true, prefConfig.foundationMicrophoneIndicator);
+            foundationMicrophone.startPreview();
+        }
     }
 
     @Override
@@ -4841,7 +4846,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             decoderRenderer.setRenderTarget(holder);
             audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
             audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
-            foundationMicrophone.prepare(prefConfig.foundationMicrophone);
+            foundationMicrophone.prepare(prefConfig.foundationMicrophone, prefConfig.foundationMicrophoneIndicator);
         com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
             conn.start(audioRenderer, decoderRenderer, Game.this);
         }
@@ -5929,7 +5934,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         Log.i("MoonReconnect", "[Game] startConnection: conn.start");
         audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
         audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
-        foundationMicrophone.prepare(prefConfig.foundationMicrophone);
+        foundationMicrophone.prepare(prefConfig.foundationMicrophone, prefConfig.foundationMicrophoneIndicator);
         com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
         conn.start(audioRenderer, decoderRenderer, Game.this);
     }

@@ -30,13 +30,18 @@ class FoundationMicrophone(private val activity: Activity) {
     @Volatile var muted = false
         private set
     private var enabled = false
+    private var showIndicator = true
+    private var indicator: MicIndicatorView? = null
     private var askedPermission = false
+    /** Touch test: record and show the level, send nothing. */
+    @Volatile private var preview = false
 
     val isActive: Boolean get() = running
 
     /** Whether the connection about to start should ask the host for its microphone stream. */
-    fun prepare(enabled: Boolean) {
+    fun prepare(enabled: Boolean, showIndicator: Boolean = true) {
         this.enabled = enabled
+        this.showIndicator = showIndicator
         MoonBridge.setMicrophoneRequested(enabled)
     }
 
@@ -60,16 +65,30 @@ class FoundationMicrophone(private val activity: Activity) {
         start()
     }
 
+    /** Touch test (no host): the same recording and indicator, nothing is sent. */
+    fun startPreview() {
+        preview = true
+        if (!hasPermission()) {
+            if (!askedPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                askedPermission = true
+                activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_CODE)
+            }
+            return
+        }
+        start()
+    }
+
     /** From the Activity's onRequestPermissionsResult. Returns true when the result was ours. */
     fun onPermissionResult(requestCode: Int, granted: Boolean): Boolean {
         if (requestCode != REQUEST_CODE) return false
-        if (granted && MoonBridge.hasMicrophoneStream()) start() else if (!granted) toast(R.string.mic_permission_denied)
+        if (granted && (preview || MoonBridge.hasMicrophoneStream())) start() else if (!granted) toast(R.string.mic_permission_denied)
         return true
     }
 
     /** Mutes or unmutes; while muted the recording keeps running but nothing is sent. */
     fun setMuted(mute: Boolean) {
         muted = mute
+        activity.runOnUiThread { indicator?.setMuted(mute) }
     }
 
     fun stop() {
@@ -83,7 +102,28 @@ class FoundationMicrophone(private val activity: Activity) {
                 Thread.currentThread().interrupt()
             }
         }
-        MoonBridge.stopMicrophoneEncoder()
+        if (!preview) MoonBridge.stopMicrophoneEncoder()
+        preview = false
+        activity.runOnUiThread { removeIndicator() }
+    }
+
+    /** Top centre of the stream, under the status area; touches go through to the stream. */
+    private fun showIndicatorView() {
+        if (!showIndicator || indicator != null) return
+        val root = activity.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val view = MicIndicatorView(activity)
+        val params = android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL,
+        ).apply { topMargin = (8 * activity.resources.displayMetrics.density).toInt() }
+        root.addView(view, params)
+        indicator = view
+    }
+
+    private fun removeIndicator() {
+        val view = indicator ?: return
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        indicator = null
     }
 
     private fun hasPermission(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
@@ -92,7 +132,7 @@ class FoundationMicrophone(private val activity: Activity) {
     @SuppressLint("MissingPermission")
     private fun start() {
         if (running) return
-        if (!MoonBridge.startMicrophoneEncoder(BITRATE)) {
+        if (!preview && !MoonBridge.startMicrophoneEncoder(BITRATE)) {
             Log.w(TAG, "Opus encoder could not be created")
             return
         }
@@ -102,7 +142,8 @@ class FoundationMicrophone(private val activity: Activity) {
             priority = Thread.MAX_PRIORITY
             start()
         }
-        toast(R.string.mic_started)
+        if (!preview) toast(R.string.mic_started)
+        activity.runOnUiThread { showIndicatorView() }
     }
 
     @SuppressLint("MissingPermission")
@@ -149,6 +190,15 @@ class FoundationMicrophone(private val activity: Activity) {
                     continue
                 }
                 if (muted) continue
+                // The indicator follows the level about 25 times a second.
+                if (indicator != null && (sent + failed) % 2 == 0L) {
+                    val level = MicLevel.of(frame)
+                    activity.runOnUiThread { indicator?.setLevel(level) }
+                }
+                if (preview) {
+                    sent++
+                    continue
+                }
                 if (MoonBridge.sendMicrophonePcm(frame) >= 0) sent++ else failed++
             }
         } catch (e: Exception) {

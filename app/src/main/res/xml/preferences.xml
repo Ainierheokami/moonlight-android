@@ -120,6 +120,12 @@
             android:title="@string/mic_title"
             android:summary="@string/mic_summary"
             android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="checkbox_foundation_mic_indicator"
+            android:dependency="checkbox_foundation_microphone"
+            android:title="@string/mic_indicator_title"
+            android:summary="@string/mic_indicator_summary"
+            android:defaultValue="true" />
     </PreferenceCategory>
 
     <PreferenceCategory

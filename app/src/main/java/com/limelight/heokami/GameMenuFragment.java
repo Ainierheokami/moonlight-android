@@ -606,7 +606,7 @@ public class GameMenuFragment extends Fragment {
         com.limelight.heokami.mic.FoundationMicrophone mic = realGame != null ? realGame.getFoundationMicrophone() : null;
         if (mic != null && mic.isActive()) {
             boolean muted = mic.getMuted();
-            actions.add(new GameMenuAction("foundation_mic", muted ? R.string.mic_menu_unmute : R.string.mic_menu_mute, 0, GameMenuSection.INPUT, 35, false, true, true, v -> {
+            actions.add(new GameMenuAction("foundation_mic", muted ? R.string.mic_menu_unmute : R.string.mic_menu_mute, muted ? R.drawable.ic_mic : R.drawable.ic_mic_off, GameMenuSection.INPUT, 35, false, true, true, v -> {
                 hideMenuWithAnimation();
                 mic.setMuted(!muted);
                 AppToast.makeText(game, game.getString(muted ? R.string.mic_unmuted : R.string.mic_muted), AppToast.LENGTH_SHORT).show();

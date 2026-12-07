@@ -12,4 +12,6 @@
     <string name="mic_unmuted">Microphone on</string>
     <string name="ds5_as_dualsense_title">Report gamepads as DualSense (Foundation Sunshine)</string>
     <string name="ds5_as_dualsense_summary">Every gamepad is presented as a PlayStation controller; Foundation Sunshine then creates a native DualSense, so games show PlayStation prompts and get motion. Player LEDs and lightbar brightness set by the game are shown on controllers that have them (Android 12+).</string>
+    <string name="mic_indicator_title">Show microphone indicator</string>
+    <string name="mic_indicator_summary">A small microphone at the top of the stream while it is on; the bars follow your voice, red when muted.</string>
 </resources>
