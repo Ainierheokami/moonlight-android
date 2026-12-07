@@ -42,9 +42,9 @@ jobs:
           install_android_packages() {
             sdkmanager --install \
               "platform-tools" \
-              "platforms;android-35" \
-              "build-tools;35.0.0" \
-              "ndk;27.0.12077973"
+              "platforms;android-36.1" \
+              "build-tools;36.0.0" \
+              "ndk;28.2.13676358"
           }
 
           for attempt in 1 2 3; do
@@ -57,7 +57,7 @@ jobs:
             fi
 
             echo "Android package installation failed; retrying after cleanup."
-            rm -rf "$ANDROID_HOME/ndk/27.0.12077973" "$ANDROID_HOME/.temp" "$ANDROID_HOME/temp"
+            rm -rf "$ANDROID_HOME/ndk/28.2.13676358" "$ANDROID_HOME/.temp" "$ANDROID_HOME/temp"
             sleep 10
           done
           yes | sdkmanager --licenses >/dev/null
@@ -94,7 +94,7 @@ jobs:
       - name: Build EasyTier library
         if: steps.easytier.outputs.found != 'true'
         run: |
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/easytier-target"
           bash native/easytier-bridge/build.sh arm64-v8a
           # cargo-ndk also copies the cdylibs of dependencies; the library needs none of them.

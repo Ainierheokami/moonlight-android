@@ -29,7 +29,7 @@ jobs:
       - name: Install Android packages
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.0.12077973"
+          sdkmanager --install "platforms;android-36.1" "build-tools;36.0.0" "ndk;28.2.13676358"
 
       - name: Normalize CI Gradle properties
         run: |
