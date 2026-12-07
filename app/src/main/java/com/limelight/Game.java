@@ -230,6 +230,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private TextView reconnectionStatusText;
     private android.widget.Button reconnectionCancelButton;
     private Handler disconnectHandler = new Handler();
+    private static final long PENDING_CONNECTION_MESSAGE_DELAY_MS = 1000;
     private Runnable delayedSuspendRunnable;
     // Background playback: the stream stays connected while the app is in the background (video decoded
     // offscreen, audio playing, a notification to come back), like a video player.
@@ -4400,8 +4401,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // activity before running the generic Internet port test or showing an error.
         if (portFlags != 0 && errorCode != -1 &&
                 requestAutomaticReconnect("stage " + stage + " failed (error " + errorCode + ")")) {
+            String dropped = takePendingConnectionMessage();
+            if (dropped != null) {
+                LimeLog.info("Reconnect: retrying, so not showing: " + dropped);
+            }
             return;
         }
+
+        // No retry: the error message is shown now, ahead of the failure dialog.
+        connectionMessageHandler.removeCallbacks(showPendingConnectionMessage);
+        connectionMessageHandler.post(showPendingConnectionMessage);
 
         // Perform a connection test if the failure could be due to a blocked port
         // This does network I/O, so don't do it on the main thread.
@@ -4684,14 +4693,46 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
-    @Override
-    public void displayMessage(final String message) {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
+    // A connection error message waits here briefly: when stageFailed() follows and an automatic
+    // reconnect takes over, it is dropped instead of reporting a failure the retry may fix.
+    private final Object pendingConnectionMessageLock = new Object();
+    private String pendingConnectionMessage;
+    private final Handler connectionMessageHandler = new Handler(Looper.getMainLooper());
+    private final Runnable showPendingConnectionMessage = new Runnable() {
+        @Override
+        public void run() {
+            String message = takePendingConnectionMessage();
+            if (message != null) {
                 AppToast.makeText(Game.this, message, AppToast.LENGTH_LONG).show();
             }
-        });
+        }
+    };
+
+    private String takePendingConnectionMessage() {
+        synchronized (pendingConnectionMessageLock) {
+            String message = pendingConnectionMessage;
+            pendingConnectionMessage = null;
+            return message;
+        }
+    }
+
+    @Override
+    public void displayMessage(final String message) {
+        synchronized (pendingConnectionMessageLock) {
+            if (pendingConnectionMessage != null) {
+                // An earlier message is still waiting: show it now, keep the new one waiting.
+                final String earlier = pendingConnectionMessage;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        AppToast.makeText(Game.this, earlier, AppToast.LENGTH_LONG).show();
+                    }
+                });
+            }
+            pendingConnectionMessage = message;
+        }
+        connectionMessageHandler.removeCallbacks(showPendingConnectionMessage);
+        connectionMessageHandler.postDelayed(showPendingConnectionMessage, PENDING_CONNECTION_MESSAGE_DELAY_MS);
     }
 
     @Override
