@@ -1,0 +1,8 @@
+- On-screen button editor redone: toolbar, drag to move and corner resize; button settings as a full page with a live preview and Key / Look / More parts
+- Choosing a key is a full page: the whole keyboard (main block, navigation keys, number pad, mouse), game pad buttons laid out like a pad, as large as the screen allows in both orientations
+- Macro editor redone: a timeline of steps you can drag to reorder; keys, key combinations, delays and controls added with one tap
+- Fixed the editor getting stuck and impossible to close after switching away while adding or editing a button
+- Compact stats overlay: icons redrawn as one line set, a new monochrome style, and a microphone icon that fills with the level
+- Microphone (Foundation): the phone microphone goes to the host during a stream, with mute in the menu and a level indicator; gamepads can be reported as DualSense with its lights
+- One card per host, with a routes page to see and pin the address used; the keyboard layouts page is a list with details and previews
+- Sending an image uses the system photo picker; sending files and choosing the save folder open where you were last time

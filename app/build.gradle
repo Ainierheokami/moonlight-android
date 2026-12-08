@@ -49,7 +49,7 @@ android {
         def baseVersion = "12.1"
         def customTag = "-heokami-" + buildStamp
         versionName baseVersion + customTag
-        versionCode = 319
+        versionCode = 320
         buildConfigField "String", "BUILD_COMMIT", "\"${gitCommit}\""
 
         // Generate native debug symbols to allow Google Play to symbolicate our native crashes
