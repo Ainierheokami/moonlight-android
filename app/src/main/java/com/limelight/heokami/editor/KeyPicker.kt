@@ -58,7 +58,7 @@ class KeyPicker private constructor(
             stage.addView(board(gamepadKeys(), 12f, 6.2f))
         } else {
             val boards = listOf(
-                board(mainKeys(), 18.75f, 6.25f),
+                if (portrait) board(mainKeys(true), 15f, 8.65f, maxAspect = 1.6f) else board(mainKeys(false), 18.75f, 6.25f),
                 board(numpadKeys(), 6.6f, 5f),
                 board(mouseKeys(), 8f, 3.7f),
             )
@@ -66,7 +66,7 @@ class KeyPicker private constructor(
             val start = when {
                 current == null -> 0
                 mouseKeys().any { it.code == current } -> 2
-                numpadKeys().any { it.code == current } && mainKeys().none { it.code == current } -> 1
+                numpadKeys().any { it.code == current } && mainKeys(false).none { it.code == current } -> 1
                 else -> 0
             }
             fun showBoard(i: Int) = boards.forEachIndexed { j, b -> b.visibility = if (i == j) View.VISIBLE else View.GONE }
@@ -89,7 +89,10 @@ class KeyPicker private constructor(
 
     // ---------------------------------------------------------------- boards
 
-    private fun board(keys: List<Key>, unitsW: Float, unitsH: Float) = UnitBoard(context, unitsW, unitsH, dp(84).toFloat()).apply {
+    private val portrait get() = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+
+    private fun board(keys: List<Key>, unitsW: Float, unitsH: Float, maxAspect: Float = 1f) =
+        UnitBoard(context, unitsW, unitsH, dp(84).toFloat(), maxAspect).apply {
         keys.forEach { k -> addKey(k) }
     }
 
@@ -177,14 +180,24 @@ class KeyPicker private constructor(
     }
 
     /** The main block (15 units) with the navigation cluster and arrows to its right. */
-    private fun mainKeys(): List<Key> {
+    /**
+     * The main block (15 units). Landscape: the navigation cluster and arrows to its right.
+     * Portrait: the function row squeezed to the block's width, the navigation keys and arrows
+     * below it, so the block can use the whole width.
+     */
+    private fun mainKeys(portrait: Boolean): List<Key> {
         val keys = mutableListOf<Key>()
         fun row(y: Float, startX: Float, vararg items: Pair<VKCode?, Float>) {
             var x = startX
             for ((c, w) in items) { if (c != null) keys.add(vk(c, x, y, w)); x += w }
         }
         val u = 1f
-        row(0f, 0f, VKCode.VK_ESCAPE to u, null to u,
+        if (portrait) {
+            val f = 15f / 13f
+            row(0f, 0f, VKCode.VK_ESCAPE to f, VKCode.VK_F1 to f, VKCode.VK_F2 to f, VKCode.VK_F3 to f, VKCode.VK_F4 to f,
+                VKCode.VK_F5 to f, VKCode.VK_F6 to f, VKCode.VK_F7 to f, VKCode.VK_F8 to f,
+                VKCode.VK_F9 to f, VKCode.VK_F10 to f, VKCode.VK_F11 to f, VKCode.VK_F12 to f)
+        } else row(0f, 0f, VKCode.VK_ESCAPE to u, null to u,
             VKCode.VK_F1 to u, VKCode.VK_F2 to u, VKCode.VK_F3 to u, VKCode.VK_F4 to u, null to .5f,
             VKCode.VK_F5 to u, VKCode.VK_F6 to u, VKCode.VK_F7 to u, VKCode.VK_F8 to u, null to .5f,
             VKCode.VK_F9 to u, VKCode.VK_F10 to u, VKCode.VK_F11 to u, VKCode.VK_F12 to u)
@@ -203,6 +216,16 @@ class KeyPicker private constructor(
             VKCode.VK_OEM_2 to u, VKCode.VK_RSHIFT to 2.75f)
         row(y1 + 4, 0f, VKCode.VK_LCONTROL to 1.25f, VKCode.VK_LWIN to 1.25f, VKCode.VK_LMENU to 1.25f, VKCode.VK_SPACE to 6.25f,
             VKCode.VK_RMENU to 1.25f, VKCode.VK_RWIN to 1.25f, VKCode.VK_APPS to 1.25f, VKCode.VK_RCONTROL to 1.25f)
+        if (portrait) {
+            val n = 1.5f
+            val y6 = y1 + 5.4f
+            row(y6, 0f, VKCode.VK_SNAPSHOT to n, VKCode.VK_SCROLL to n, VKCode.VK_PAUSE to n,
+                VKCode.VK_INSERT to n, VKCode.VK_HOME to n, VKCode.VK_PRIOR to n)
+            row(y6 + 1, 0f, VKCode.VK_DELETE to n, VKCode.VK_END to n, VKCode.VK_NEXT to n)
+            row(y6, 12f, VKCode.VK_UP to n)
+            row(y6 + 1, 10.5f, VKCode.VK_LEFT to n, VKCode.VK_DOWN to n, VKCode.VK_RIGHT to n)
+            return keys.map { k -> inset(k) }
+        }
         val nx = 15.75f
         row(0f, nx, VKCode.VK_SNAPSHOT to u, VKCode.VK_SCROLL to u, VKCode.VK_PAUSE to u)
         row(y1, nx, VKCode.VK_INSERT to u, VKCode.VK_HOME to u, VKCode.VK_PRIOR to u)
@@ -263,9 +286,10 @@ class KeyPicker private constructor(
      * Lays children out on a grid of square units, the unit being as large as fits (up to
      * [maxUnit] px), centred; each child's text is sized from the unit.
      */
-    private class UnitBoard(context: Context, private val unitsW: Float, private val unitsH: Float, private val maxUnit: Float) : ViewGroup(context) {
+    private class UnitBoard(context: Context, private val unitsW: Float, private val unitsH: Float, private val maxUnit: Float, private val maxAspect: Float) : ViewGroup(context) {
         private class Place(val x: Float, val y: Float, val w: Float, val h: Float, val textScale: Float)
         private var unit = 0f
+        private var unitY = 0f
 
         fun add(view: TextView, x: Float, y: Float, w: Float, h: Float, textScale: Float) {
             view.tag = Place(x, y, w, h, textScale)
@@ -276,6 +300,8 @@ class KeyPicker private constructor(
             val w = MeasureSpec.getSize(widthMeasureSpec)
             val h = MeasureSpec.getSize(heightMeasureSpec)
             val u = minOf(w / unitsW, h / unitsH, maxUnit)
+            // Keys may grow taller than wide (up to maxAspect) when there is height to spare.
+            unitY = minOf(h / unitsH, u * maxAspect)
             if (u != unit) {
                 unit = u
                 for (i in 0 until childCount) {
@@ -287,19 +313,19 @@ class KeyPicker private constructor(
                 val c = getChildAt(i)
                 val p = c.tag as Place
                 c.measure(MeasureSpec.makeMeasureSpec((p.w * u).toInt(), MeasureSpec.EXACTLY),
-                    MeasureSpec.makeMeasureSpec((p.h * u).toInt(), MeasureSpec.EXACTLY))
+                    MeasureSpec.makeMeasureSpec((p.h * unitY).toInt(), MeasureSpec.EXACTLY))
             }
             setMeasuredDimension(w, h)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val ox = ((r - l) - unitsW * unit) / 2f
-            val oy = ((b - t) - unitsH * unit) / 2f
+            val oy = ((b - t) - unitsH * unitY) / 2f
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val p = c.tag as Place
                 val x = (ox + p.x * unit).toInt()
-                val y = (oy + p.y * unit).toInt()
+                val y = (oy + p.y * unitY).toInt()
                 c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
             }
         }

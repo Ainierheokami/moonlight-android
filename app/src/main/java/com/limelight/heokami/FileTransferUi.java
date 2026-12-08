@@ -38,6 +38,8 @@ public final class FileTransferUi implements FileTransferManager.Listener {
     public static final int REQUEST_SEND_IMAGE = 0x5F04;
 
     private static final String PREF_SAVE_TREE = "file_transfer_save_tree";
+    private static final String PREF_LAST_SEND_FILE = "file_transfer_last_send_file";
+    private static final String PREF_LAST_SEND_TREE = "file_transfer_last_send_tree";
     // The host stopped asking for chunks this long ago: its paste ended or was given up.
     private static final long PASTE_IDLE_MS = 15000;
 
@@ -152,17 +154,23 @@ public final class FileTransferUi implements FileTransferManager.Listener {
                     if (which == 0) {
                         // An image goes on the host's clipboard as a picture: chats and editors paste it
                         // inline, where a file list would paste as an attachment or not at all.
-                        launch(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                .addCategory(Intent.CATEGORY_OPENABLE)
-                                .setType("image/*"), REQUEST_SEND_IMAGE);
+                        // The photo picker (a grid of the gallery) where the system has it.
+                        launch(photoPickerAvailable()
+                                ? new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                                : new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                        .addCategory(Intent.CATEGORY_OPENABLE)
+                                        .setType("image/*"), REQUEST_SEND_IMAGE);
                     } else if (which == 1) {
                         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
                                 .addCategory(Intent.CATEGORY_OPENABLE)
                                 .setType("*/*")
                                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startAt(intent, PREF_LAST_SEND_FILE);
                         launch(intent, REQUEST_SEND_FILES);
                     } else {
-                        launch(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQUEST_SEND_FOLDER);
+                        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                        startAt(intent, PREF_LAST_SEND_TREE);
+                        launch(intent, REQUEST_SEND_FOLDER);
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -218,6 +226,9 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             } else if (data.getData() != null) {
                 uris.add(data.getData());
             }
+            if (!uris.isEmpty()) {
+                prefs().edit().putString(PREF_LAST_SEND_FILE, uris.get(0).toString()).apply();
+            }
             if (manager == null) {
                 pendingFiles = uris;
                 return true;
@@ -226,6 +237,9 @@ public final class FileTransferUi implements FileTransferManager.Listener {
             manager.offer(uris, Collections.<Uri>emptyList());
         } else {
             Uri tree = data.getData();
+            if (tree != null) {
+                prefs().edit().putString(PREF_LAST_SEND_TREE, tree.toString()).apply();
+            }
             if (tree != null && manager == null) {
                 pendingFolders = Collections.singletonList(tree);
             } else if (tree != null) {
@@ -391,7 +405,41 @@ public final class FileTransferUi implements FileTransferManager.Listener {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                         | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        startAt(intent, PREF_SAVE_TREE);
         launch(intent, REQUEST_SAVE_FOLDER);
+    }
+
+    /** True when the system photo picker is there (Android 13, or 11-12 with its update). */
+    private static boolean photoPickerAvailable() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            return true;
+        }
+        return android.os.Build.VERSION.SDK_INT >= 30
+                && android.os.ext.SdkExtensions.getExtensionVersion(android.os.Build.VERSION_CODES.R) >= 2;
+    }
+
+    /**
+     * Opens the picker where the last pick was made (a file's folder, or the folder itself)
+     * instead of "Recent"; the picker ignores a place it can no longer open.
+     */
+    private void startAt(Intent intent, String pref) {
+        if (android.os.Build.VERSION.SDK_INT < 26) {
+            return;
+        }
+        String saved = prefs().getString(pref, null);
+        if (saved == null) {
+            return;
+        }
+        Uri uri = Uri.parse(saved);
+        try {
+            if (android.provider.DocumentsContract.isTreeUri(uri)) {
+                uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(uri,
+                        android.provider.DocumentsContract.getTreeDocumentId(uri));
+            }
+            intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, uri);
+        } catch (Exception ignored) {
+            // Not a document URI: start where the picker likes.
+        }
     }
 
     private void launch(Intent intent, int requestCode) {
