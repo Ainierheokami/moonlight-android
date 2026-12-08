@@ -336,7 +336,7 @@
     <string name="title_checkbox_center_video">将画面全屏居中显示(忽略挖孔屏)</string>
     <string name="title_edittext_simple_perf_overlay">编辑精简性能显示模板</string>
     <string name="summary_edittext_simple_perf_overlay">点击编辑精简性能模板</string>
-    <string name="default_template_simple_perf_overlay">\@icon(screen)@data13 @icon(decoder)@data2 @icon(fps)@data1 @icon(time)@data4 @icon(net)@data3 @icon(loss)@data5 @icon(traffic)@data11{et: @icon(route)@data14 @data15}{mic: @icon(mic)@mic}</string>
+    <string name="default_template_simple_perf_overlay">\@icon(screen)@data13 @icon(decoder)@data2 @icon(fps)@data1 @icon(time)@data4 @icon(net)@data3 @icon(loss)@data5 @icon(traffic)@data11{et: @icon(route)@data14 @data15}{mic: @icon(mic)}</string>
     <string name="game_menu_disconnect">断开连接</string>
     <string name="game_menu_change_touch">触摸模式</string>
     <string name="game_menu_toggle_perf_overlay">切换性能叠加层</string>
@@ -407,7 +407,7 @@
     <string name="virtual_keyboard_menu_opacity_hint">透明度</string>
     <string name="virtual_keyboard_menu_pressed_color_hint">按下时颜色</string>
     <string name="virtual_keyboard_menu_normal_color_hint">按钮常态颜色</string>
-    <string name="instruction_text_simple_perf_overlay">默认模板：\n%s\n---------\n简单说明：\nFPS @data1\n解码算法 @data2\n平均连接延迟 @data3\n处理延迟 平均编码/平均解码 @data4\n丢包 @data5\n视频下载速度 @data6（实际）\n视频上传速度 @data7（并无作用) \n音频下载速度 @data8（预计）\n音频上传速度 @data9（预计）\n总速度 @data10（预计）\n实际下载速度 @data11\n实际上传速度 @data12\n分辨率 @data13\n---------\n通过 EasyTier 串流时：\n线路（直连/中继·隧道协议，如 直连·UDP）@data14\nEasyTier 延迟 @data15\n隧道下载速度 @data16\n隧道/串流数据比 @data17（含 FEC 等）\n隧道协议（UDP/TCP 等）@data18\n此时 @data11/@data12 为隧道实际收发速度\n---------\n可选内容（满足条件才显示）：\n{et:文字} 通过 EasyTier 串流时\n{!et:文字} 不通过 EasyTier 时\n{direct:文字} EasyTier 直连时\n{relay:文字} EasyTier 中继时\n文字里可以放占位符，例如 {et: 线路:@data14 隧道:@data16} {mic:文本} 基地版麦克风开启时显示；@mic 为实时麦克风音量，例如 {mic:@mic} --------- 图标：@icon(名称) 显示一个小图标：fps、decoder（解码）、screen（分辨率）、time（编解码耗时）、down、up、traffic（流量）；以及随串流状态变化的：net（信号格，按延迟和丢包）、latency（延迟）、loss（丢包，绿/黄/红）、route（EasyTier 直连绿/中转黄）、mic（基地版麦克风 开/静音）。</string>
+    <string name="instruction_text_simple_perf_overlay">默认模板：\n%s\n---------\n简单说明：\nFPS @data1\n解码算法 @data2\n平均连接延迟 @data3\n处理延迟 平均编码/平均解码 @data4\n丢包 @data5\n视频下载速度 @data6（实际）\n视频上传速度 @data7（并无作用) \n音频下载速度 @data8（预计）\n音频上传速度 @data9（预计）\n总速度 @data10（预计）\n实际下载速度 @data11\n实际上传速度 @data12\n分辨率 @data13\n---------\n通过 EasyTier 串流时：\n线路（直连/中继·隧道协议，如 直连·UDP）@data14\nEasyTier 延迟 @data15\n隧道下载速度 @data16\n隧道/串流数据比 @data17（含 FEC 等）\n隧道协议（UDP/TCP 等）@data18\n此时 @data11/@data12 为隧道实际收发速度\n---------\n可选内容（满足条件才显示）：\n{et:文字} 通过 EasyTier 串流时\n{!et:文字} 不通过 EasyTier 时\n{direct:文字} EasyTier 直连时\n{relay:文字} EasyTier 中继时\n文字里可以放占位符，例如 {et: 线路:@data14 隧道:@data16} {mic:文本} 基地版麦克风开启时显示；@mic 为实时麦克风音量（细竖条），例如 {mic:@mic} --------- 图标：@icon(名称) 显示一个小图标：fps、decoder（解码）、screen（分辨率）、time（编解码耗时）、down、up、traffic（流量）；以及随串流状态变化的：net（信号格，按延迟和丢包）、latency（延迟）、loss（丢包，绿/黄/红）、route（EasyTier 直连绿/中转黄）、mic（基地版麦克风：随音量填绿并带细音量条，静音为红色）。</string>
     <string name="edit_button">编辑</string>
     <string name="del_button">删除</string>
     <string name="macro_editor_add_button">添加操作</string>

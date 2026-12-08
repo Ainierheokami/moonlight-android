@@ -6,16 +6,14 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 
 /**
- * The microphone in the simple performance overlay: the template's `@mic` becomes level bars
- * "▂▃▄▆█", lit up to the current level and the rest dimmed, or a red "✕" while muted
- * (put `@icon(mic)` or a word before it as its label).
+ * The microphone in the simple performance overlay: the template's `@mic` becomes a thin vertical
+ * level bar ([MicLevelBar]), or a red "✕" while muted. `@icon(mic)` carries its own bar, so
+ * `@icon(mic)@mic` (the earlier default template) keeps only the icon.
  * The overlay text itself is rendered once a second; this part is filled in live.
  */
 object MicLevelText {
     const val PLACEHOLDER = "@mic"
-    private const val BARS = "▂▃▄▆█"
-    private const val DIM = 0x55FFFFFF
-    private const val LIT = 0xFF30D158.toInt()
+    private const val ICON_AND_BAR = "@icon(mic)@mic"
     private const val MUTED = 0xFFFF453A.toInt()
 
     /** [text] with every `@mic` replaced, or [text] itself when it has none. */
@@ -28,6 +26,11 @@ object MicLevelText {
     fun fill(text: CharSequence?, active: Boolean, muted: Boolean, level: Float): CharSequence? {
         if (text == null || !text.contains(PLACEHOLDER)) return text
         val out = SpannableStringBuilder(text)
+        var old = out.indexOf(ICON_AND_BAR)
+        while (old >= 0) {
+            out.delete(old + ICON_AND_BAR.length - PLACEHOLDER.length, old + ICON_AND_BAR.length)
+            old = out.indexOf(ICON_AND_BAR)
+        }
         var at = out.indexOf(PLACEHOLDER)
         while (at >= 0) {
             val part = part(active, muted, level)
@@ -49,10 +52,8 @@ object MicLevelText {
             out.setSpan(ForegroundColorSpan(MUTED), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             return out
         }
-        val lit = MicLevel.litBars(level, BARS.length)
-        out.append(BARS)
-        if (lit > 0) out.setSpan(ForegroundColorSpan(LIT), start, start + lit, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (lit < BARS.length) out.setSpan(ForegroundColorSpan(DIM), start + lit, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        out.append("\u2009")
+        out.setSpan(MicLevelBar.Span(level), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return out
     }
 }

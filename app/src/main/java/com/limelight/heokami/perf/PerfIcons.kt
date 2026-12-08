@@ -21,7 +21,8 @@ import com.limelight.heokami.mic.FoundationMicrophone
  * - `net`: signal bars, how many and their colour from latency and packet loss
  * - `latency`, `loss`: green / yellow / red with latency and packet loss
  * - `route`: EasyTier route, green direct, yellow relayed (hidden without EasyTier)
- * - `mic`: Foundation microphone, green on, red muted (hidden when off)
+ * - `mic`: Foundation microphone, filling green with the level and a thin level bar beside it;
+ *   red crossed out when muted (hidden when off)
  *
  * Unknown names stay as written, so a typo shows up in the overlay.
  */
@@ -47,7 +48,7 @@ object PerfIcons {
     )
 
     /** What the state icons show; mic: [MIC_OFF], [MIC_ON] or [MIC_MUTED]. */
-    data class State(val rttMs: Int, val lossPercent: Float, val route: Int, val mic: Int)
+    data class State(val rttMs: Int, val lossPercent: Float, val route: Int, val mic: Int, val micLevel: Float = 0f)
     const val MIC_OFF = 0
     const val MIC_ON = 1
     const val MIC_MUTED = 2
@@ -59,7 +60,7 @@ object PerfIcons {
             mic == null || !mic.isActive -> MIC_OFF
             mic.muted -> MIC_MUTED
             else -> MIC_ON
-        })
+        }, mic?.level ?: 0f)
 
     @JvmStatic
     fun apply(context: Context, text: CharSequence?, textSizePx: Float, textColor: Int, mic: FoundationMicrophone?): CharSequence? =
@@ -77,7 +78,8 @@ object PerfIcons {
                 out.delete(range.first, range.last + 1)
                 continue
             }
-            out.setSpan(IconSpan(icon, textSizePx), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val wide = if (icon is MicIcon) MicIcon.WIDTH else 1f
+            out.setSpan(IconSpan(icon, textSizePx, wide), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         return out
     }
@@ -103,7 +105,7 @@ object PerfIcons {
                 else -> HIDDEN
             }
             "mic" -> when (state.mic) {
-                MIC_ON -> tinted(context, R.drawable.ic_mic, GOOD)
+                MIC_ON -> MicIcon(tinted(context, R.drawable.ic_mic, textColor), tinted(context, R.drawable.ic_mic, GOOD), state.micLevel)
                 MIC_MUTED -> tinted(context, R.drawable.ic_mic_off, BAD)
                 else -> HIDDEN
             }
@@ -154,18 +156,48 @@ object PerfIcons {
         override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 
-    /** An icon standing in for its token, as tall as the text and centred on the line. */
-    private class IconSpan(private val icon: Drawable, textSizePx: Float) : ReplacementSpan() {
+    /** Microphone in the text colour, green from the bottom up to [level], and a thin level bar on its right. */
+    private class MicIcon(private val outline: Drawable, private val fill: Drawable, private val level: Float) : Drawable() {
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val iconRight = b.left + b.height()
+            outline.setBounds(b.left, b.top, iconRight, b.bottom)
+            fill.setBounds(b.left, b.top, iconRight, b.bottom)
+            outline.draw(canvas)
+            if (level > 0.02f) {
+                canvas.save()
+                canvas.clipRect(b.left, (b.bottom - b.height() * level).toInt(), iconRight, b.bottom)
+                fill.draw(canvas)
+                canvas.restore()
+            }
+            val w = (b.height() * 0.14f).coerceAtLeast(2f)
+            val left = iconRight + b.height() * 0.06f
+            com.limelight.heokami.mic.MicLevelBar.draw(canvas, left, b.top + b.height() * 0.08f, left + w, b.bottom - b.height() * 0.08f, level)
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+
+        companion object {
+            /** Width as a multiple of the height: the icon plus the bar. */
+            const val WIDTH = 1.24f
+        }
+    }
+
+    /** An icon standing in for its token, as tall as the text and centred on the line ([wide] × as wide). */
+    private class IconSpan(private val icon: Drawable, textSizePx: Float, wide: Float = 1f) : ReplacementSpan() {
         private val size = (textSizePx * 1.1f).toInt().coerceAtLeast(1)
+        private val width = (size * wide).toInt()
         private val gap = (textSizePx * 0.2f).toInt()
 
-        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = size + gap
+        override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int = width + gap
 
         override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
             val fm = paint.fontMetricsInt
             val centre = y + (fm.ascent + fm.descent) / 2
             val iconTop = centre - size / 2
-            icon.setBounds(x.toInt(), iconTop, x.toInt() + size, iconTop + size)
+            icon.setBounds(x.toInt(), iconTop, x.toInt() + width, iconTop + size)
             icon.draw(canvas)
         }
     }

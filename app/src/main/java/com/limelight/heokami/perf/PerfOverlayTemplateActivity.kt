@@ -104,8 +104,8 @@ class PerfOverlayTemplateActivity : Activity() {
 
     private fun renderPreview() {
         val state = when (sample) {
-            0 -> PerfIcons.State(12, 0f, PerfStatus.ROUTE_DIRECT, PerfIcons.MIC_ON)
-            1 -> PerfIcons.State(68, 0.8f, PerfStatus.ROUTE_RELAY, PerfIcons.MIC_ON)
+            0 -> PerfIcons.State(12, 0f, PerfStatus.ROUTE_DIRECT, PerfIcons.MIC_ON, 0.7f)
+            1 -> PerfIcons.State(68, 0.8f, PerfStatus.ROUTE_RELAY, PerfIcons.MIC_ON, 0.35f)
             else -> PerfIcons.State(160, 6.5f, PerfStatus.ROUTE_RELAY, PerfIcons.MIC_MUTED)
         }
         val (rtt, loss, route, mic) = state
@@ -120,7 +120,7 @@ class PerfOverlayTemplateActivity : Activity() {
         val flags = mutableSetOf(com.limelight.heokami.TemplateRenderer.FLAG_EASYTIER, com.limelight.heokami.TemplateRenderer.FLAG_MIC,
             if (route == PerfStatus.ROUTE_DIRECT) com.limelight.heokami.TemplateRenderer.FLAG_DIRECT else com.limelight.heokami.TemplateRenderer.FLAG_RELAY)
         var text: CharSequence? = com.limelight.heokami.TemplateRenderer.render(input.text.toString(), data, flags)
-        text = com.limelight.heokami.mic.MicLevelText.fill(text, true, mic == PerfIcons.MIC_MUTED, 0.6f)
+        text = com.limelight.heokami.mic.MicLevelText.fill(text, true, mic == PerfIcons.MIC_MUTED, state.micLevel)
         text = PerfIcons.apply(this, text, previewText.textSize, previewText.currentTextColor,
             state)
         previewText.text = text
