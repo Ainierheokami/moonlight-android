@@ -329,7 +329,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
 
             scrollView.setBackgroundResource(R.drawable.modern_dialog_background)
             val builder = HotkeyUi.dialogBuilder(context)
-            val dialog = builder.setTitle("VK_CODE")
+            val dialog = builder.setTitle(context.getString(R.string.vke_pick_key_title))
                 .setView(scrollView)
                 .setNegativeButton(R.string.virtual_keyboard_menu_cancel_button, null)
                 .setCancelable(true)
@@ -509,7 +509,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
 
             scrollView.setBackgroundResource(R.drawable.modern_dialog_background)
             val builder = HotkeyUi.dialogBuilder(context)
-            val dialog = builder.setTitle("JOY_CODE")
+            val dialog = builder.setTitle(context.getString(R.string.vke_pick_key_title))
                 .setView(scrollView)
                 .setNegativeButton(R.string.virtual_keyboard_menu_cancel_button, null)
                 .setCancelable(true)
@@ -520,11 +520,11 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
 
             VirtualKeyboardVkCode.JoyCode.entries.forEach { code ->
                 val button = Button(context).apply {
-                    text = code.name
+                    text = code.name.removePrefix("JOY_")
                     HotkeyUi.styleButton(this, false)
                     setOnClickListener {
                         if (buttonTextEditText?.text.toString() == ""){
-                            buttonTextEditText?.setText(code.name)
+                            buttonTextEditText?.setText(code.name.removePrefix("JOY_"))
                         }
                         vkCodeEditText?.setText(code.code.toString())
                         dialog.dismiss()
@@ -559,10 +559,14 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                )
+                ).apply { topMargin = HotkeyUi.dp(context, 6) }
+                gravity = android.view.Gravity.CENTER_VERTICAL
             }
             linearLayout1.addView(TextView(context).apply {
                 text = context.getString(R.string.vkm_gamepad_up)
+                // One label width, so the four fields line up.
+                layoutParams = LinearLayout.LayoutParams(HotkeyUi.dp(context, 172), LinearLayout.LayoutParams.WRAP_CONTENT)
+                gravity = android.view.Gravity.CENTER_VERTICAL
             })
             val upEditText = EditText(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -573,7 +577,8 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             }
             linearLayout1.addView(upEditText)
             linearLayout1.addView(Button(context).apply {
-                text = "vkCode"
+                text = context.getString(R.string.vke_pick_key)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = HotkeyUi.dp(context, 8) }
                 setOnClickListener {
                     showVKCodeDialog(context, null, upEditText)
                 }
@@ -585,10 +590,14 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                )
+                ).apply { topMargin = HotkeyUi.dp(context, 6) }
+                gravity = android.view.Gravity.CENTER_VERTICAL
             }
             linearLayout2.addView(TextView(context).apply {
                 text = context.getString(R.string.vkm_gamepad_down)
+                // One label width, so the four fields line up.
+                layoutParams = LinearLayout.LayoutParams(HotkeyUi.dp(context, 172), LinearLayout.LayoutParams.WRAP_CONTENT)
+                gravity = android.view.Gravity.CENTER_VERTICAL
             })
             val downEditText = EditText(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -599,7 +608,8 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             }
             linearLayout2.addView(downEditText)
             linearLayout2.addView(Button(context).apply {
-                text = "vkCode"
+                text = context.getString(R.string.vke_pick_key)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = HotkeyUi.dp(context, 8) }
                 setOnClickListener {
                     showVKCodeDialog(context, null, downEditText)
                 }
@@ -611,10 +621,14 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                )
+                ).apply { topMargin = HotkeyUi.dp(context, 6) }
+                gravity = android.view.Gravity.CENTER_VERTICAL
             }
             linearLayout3.addView(TextView(context).apply {
                 text = context.getString(R.string.vkm_gamepad_left)
+                // One label width, so the four fields line up.
+                layoutParams = LinearLayout.LayoutParams(HotkeyUi.dp(context, 172), LinearLayout.LayoutParams.WRAP_CONTENT)
+                gravity = android.view.Gravity.CENTER_VERTICAL
             })
             val leftEditText = EditText(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -625,7 +639,8 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             }
             linearLayout3.addView(leftEditText)
             linearLayout3.addView(Button(context).apply {
-                text = "vkCode"
+                text = context.getString(R.string.vke_pick_key)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = HotkeyUi.dp(context, 8) }
                 setOnClickListener {
                     showVKCodeDialog(context, null, leftEditText)
                 }
@@ -637,10 +652,14 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                )
+                ).apply { topMargin = HotkeyUi.dp(context, 6) }
+                gravity = android.view.Gravity.CENTER_VERTICAL
             }
             linearLayout4.addView(TextView(context).apply {
                 text = context.getString(R.string.vkm_gamepad_right)
+                // One label width, so the four fields line up.
+                layoutParams = LinearLayout.LayoutParams(HotkeyUi.dp(context, 172), LinearLayout.LayoutParams.WRAP_CONTENT)
+                gravity = android.view.Gravity.CENTER_VERTICAL
             })
             val rightEditText = EditText(context).apply {
                 layoutParams = LinearLayout.LayoutParams(
@@ -651,7 +670,8 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             }
             linearLayout4.addView(rightEditText)
             linearLayout4.addView(Button(context).apply {
-                text = "vkCode"
+                text = context.getString(R.string.vke_pick_key)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = HotkeyUi.dp(context, 8) }
                 setOnClickListener {
                     showVKCodeDialog(context, null, rightEditText)
                 }
@@ -680,6 +700,7 @@ class VirtualKeyboardMenu(private val context: Context, private val virtualKeybo
             }
 
             val builder = OverlayAlertDialog.Builder(context)
+            com.limelight.heokami.editor.EditorStyle.polish(scrollView)
             val dialog = builder.setTitle(context.getString(R.string.virtual_keyboard_menu_set_the_handle_arrow_keys))
                 .setView(scrollView)
                 .setPositiveButton(R.string.virtual_keyboard_menu_confirm_button) { _, _ ->

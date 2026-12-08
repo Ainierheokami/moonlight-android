@@ -77,18 +77,14 @@ object ColorPicker {
 
         val paletteScroll = ScrollView(context)
         val paletteGrid = GridLayout(context).apply {
-            columnCount = 5
+            columnCount = 6
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        val presetColors = intArrayOf(
-            Color.parseColor("#FFFFFFFF"), Color.parseColor("#FF000000"), Color.parseColor("#FFFF0000"), Color.parseColor("#FF00FF00"), Color.parseColor("#FF0000FF"),
-            Color.parseColor("#FFFFFF00"), Color.parseColor("#FF00FFFF"), Color.parseColor("#FFFF00FF"), Color.parseColor("#FF888888"), Color.parseColor("#FF444444"),
-            Color.parseColor("#FF8E8E93"), Color.parseColor("#FF4CAF50"), Color.parseColor("#FFF44336"), Color.parseColor("#FFFF9800"), Color.parseColor("#FF9C27B0")
-        )
+        val presetColors = EditorStyle.PRESET_COLORS.map { Color.parseColor(it) }
         for (c in presetColors) {
             paletteGrid.addView(View(context).apply {
                 layoutParams = GridLayout.LayoutParams().apply { width = dp(36); height = dp(36); setMargins(dp(6), dp(6), dp(6), dp(6)) }
-                background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(4).toFloat(); setColor(c); setStroke(dp(1), Color.parseColor("#33000000")) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke(dp(1), Color.parseColor("#55FFFFFF")) }
                 setOnClickListener {
                     target.setText(String.format("%08X", c))
                     swatch.setBackgroundColor(c)
@@ -100,7 +96,7 @@ object ColorPicker {
 
         val spectrum = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         val preview = View(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(32))
             background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = dp(4).toFloat(); setColor(initialColor) }
         }
         val hexLabel = TextView(context).apply { text = String.format("#%08X", initialColor); setTextColor(Color.parseColor("#FFCCCCCC")) }
@@ -114,8 +110,9 @@ object ColorPicker {
             var sat: Float = 0f
             var onChanged: ((Float, Float)->Unit)? = null
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val widthSize = MeasureSpec.getSize(widthMeasureSpec)
-                setMeasuredDimension(widthSize, widthSize)
+                // Square, no bigger than the space given either way (the dialog is short in landscape).
+                val size = min(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+                setMeasuredDimension(size, size)
             }
             override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
                 super.onSizeChanged(w, h, oldw, oldh)
@@ -191,7 +188,7 @@ object ColorPicker {
             }
         }
 
-        val wheel = ColorWheelView(context).apply { layoutParams = LinearLayout.LayoutParams(0, dp(200), 1f) }
+        val wheel = ColorWheelView(context).apply { layoutParams = LinearLayout.LayoutParams(dp(132), dp(132)).apply { marginEnd = dp(16) } }
         val valSeek = SeekBar(context).apply { max = 100 }
         val alpSeek = SeekBar(context).apply { max = 100 }
         val hsv = FloatArray(3)
@@ -241,8 +238,9 @@ object ColorPicker {
         wheelRow.addView(wheel)
         wheelRow.addView(rightControls)
 
-        spectrum.addView(preview)
-        spectrum.addView(hexLabel)
+        // Wheel on the left; the colour, its code and the sliders beside it (the dialog is short in landscape).
+        rightControls.addView(hexLabel, 0)
+        rightControls.addView(preview, 0)
         spectrum.addView(wheelRow)
 
         val content = FrameLayout(context)
@@ -260,6 +258,7 @@ object ColorPicker {
             override fun onTabReselected(tab: TabLayout.Tab?) {}
         })
 
+        EditorStyle.polish(root)
         paletteDialog = OverlayAlertDialog.Builder(context)
             .setTitle(context.getString(R.string.vkm_pick_color))
             .setView(ScrollView(context).apply { addView(root) })

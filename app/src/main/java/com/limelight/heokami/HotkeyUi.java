@@ -41,12 +41,9 @@ final class HotkeyUi {
     }
 
     static void finishDialog(OverlayAlertDialog dialog) {
-        int accent = Color.rgb(106, 203, 255);
-        Button positive = dialog.getButton(OverlayAlertDialog.BUTTON_POSITIVE);
+        // The dialog's own button style (white primary, dark secondary); only the neutral button,
+        // which shares the secondary background, gets plain white text.
         Button neutral = dialog.getButton(OverlayAlertDialog.BUTTON_NEUTRAL);
-        Button negative = dialog.getButton(OverlayAlertDialog.BUTTON_NEGATIVE);
-        if (positive != null) positive.setTextColor(accent);
-        if (neutral != null) neutral.setTextColor(accent);
-        if (negative != null) negative.setTextColor(Color.rgb(174, 174, 178));
+        if (neutral != null) neutral.setTextColor(Color.WHITE);
     }
 }

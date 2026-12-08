@@ -206,6 +206,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
             setBackgroundResource(R.drawable.modern_dialog_background)
             setPadding(dp(16), dp(4), dp(16), dp(4))
         }
+        com.limelight.heokami.editor.EditorStyle.polish(layout)
         builder.setView(layout)
 
         builder.setPositiveButton(context.getString(R.string.macro_editor_add_button)) { _, _ ->
@@ -221,6 +222,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
         builder.setCancelable(false)
         val dialog = builder.create()
         updateMacroDisplay(layout, macroActions, dialog)
+        com.limelight.heokami.editor.EditorStyle.polish(layout)
         dialog.show()
         HotkeyUi.finishDialog(dialog)
     }
@@ -385,7 +387,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
                 1f // 权重为1，表示EditText占据可用空间的一部分
             )}
         val vkButton = Button(context).apply {
-            text = context.getString(R.string.virtual_keyboard_menu_vk_code_button)
+            text = context.getString(R.string.vke_pick_key)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -542,6 +544,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
             layout.addView(fastKeyDownUpCheckBox)
             layout.addView(fastHotKeyCheckBox)
         }
+        com.limelight.heokami.editor.EditorStyle.polish(layout)
 
         builder.setPositiveButton(context.getString(R.string.confirm_button)) { _, _ ->
             val type = macroType.toString()
@@ -573,7 +576,7 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
         builder.setNegativeButton(context.getString(R.string.cancel_button)) { _, _ ->
             showMacroEditor()
         }
-        builder.setNeutralButton(context.getString(R.string.virtual_keyboard_menu_copy_button)) { _, _ ->
+        builder.setNeutralButton(context.getString(R.string.vke_macro_add_as_new)) { _, _ ->
             val type = macroType.toString()
             val data = macroData.text.toString().toIntOrNull() ?: 0
             macroActions.add(MacroAction(type, data))
@@ -584,8 +587,8 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
         dialog.show()
         HotkeyUi.finishDialog(dialog)
         if (index == -1) {
-            val button = dialog.getButton(OverlayAlertDialog.BUTTON_NEUTRAL)
-            button.isEnabled = false
+            // Adding: nothing to keep a copy of yet.
+            dialog.getButton(OverlayAlertDialog.BUTTON_NEUTRAL)?.visibility = View.GONE
         }
     }
 

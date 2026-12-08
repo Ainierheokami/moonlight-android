@@ -5536,6 +5536,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (KeyboardLayoutOverlay.isShowing(this)) {
             return;
         }
+        // A page or dialog over the stream (button settings, colour picker…) takes Back first.
+        if (com.limelight.utils.OverlayManager.getInstance().handleBack(this)) {
+            return;
+        }
 
         // 修复：每次显示菜单时刷新prefConfig，确保设置项立即生效
         this.prefConfig = com.limelight.preferences.PreferenceConfiguration.readPreferences(this);
@@ -5624,6 +5628,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // The keyboard layout page sits above every menu.
         if (KeyboardLayoutOverlay.onBackPressed(this)) {
+            return;
+        }
+        if (com.limelight.utils.OverlayManager.getInstance().handleBack(this)) {
             return;
         }
 

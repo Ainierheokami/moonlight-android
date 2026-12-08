@@ -22,4 +22,8 @@
     <string name="perf_template_sample_good">良好</string>
     <string name="perf_template_sample_fair">一般</string>
     <string name="perf_template_sample_poor">较差</string>
+    <string name="vke_code_hint">代码</string>
+    <string name="vke_macro_hint">宏在保存后编辑：选中按键 → 设置 → 更多 → 编辑宏。</string>
+    <string name="vke_macro_add_as_new">另存为新步骤</string>
+    <string name="vke_pick_key_title">选择按键</string>
 </resources>

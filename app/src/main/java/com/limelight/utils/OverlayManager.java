@@ -213,6 +213,12 @@ public final class OverlayManager {
                 cancelable, onBackPressed);
     }
 
+    /** Back for the activity: closes (or asks) the top overlay dialog if one is open. */
+    public boolean handleBack(Activity activity) {
+        OverlayContainer container = containers.get(activity);
+        return container != null && container.handleBack();
+    }
+
     public OverlayContainer.DialogHandle showFullScreenDialog(Activity activity, View dialogView,
                                                               boolean cancelable,
                                                               boolean cancelOnTouchOutside,

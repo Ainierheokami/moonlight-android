@@ -146,16 +146,26 @@ class ButtonEditor(
             parent.addView(editText)
         }
         fun addCollapsibleSectionTo(parent: LinearLayout, title: String, defaultExpanded: Boolean = true): LinearLayout {
-            val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, dp(6)) }
-            val titleView = TextView(context).apply { text = title; setTextColor(Color.parseColor("#FFB8B8B8")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-            val arrowView = TextView(context).apply { text = if (defaultExpanded) "▼" else "▶"; setTextColor(Color.parseColor("#FFE6E6E6")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setPadding(dp(8), 0, dp(8), 0) }
+            // Like the work pages: a small grey section title over a rounded panel.
+            val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(10)) }
+            val header = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(10), dp(4), dp(8))
+            }
+            val titleView = TextView(context).apply { text = title; setTextColor(Color.parseColor("#FF8E8E93")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = android.graphics.Typeface.DEFAULT_BOLD; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+            val arrowView = TextView(context).apply { text = "›"; rotation = if (defaultExpanded) -90f else 90f; setTextColor(Color.parseColor("#FF8E8E93")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); setPadding(dp(6), 0, dp(6), 0) }
             header.addView(titleView); header.addView(arrowView)
-            val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = if (defaultExpanded) View.VISIBLE else View.GONE }
+            val content = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = if (defaultExpanded) View.VISIBLE else View.GONE
+                setBackgroundResource(R.drawable.add_pc_panel_background)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+            }
             header.setOnClickListener {
                 val expanded = content.visibility == View.VISIBLE
                 content.visibility = if (expanded) View.GONE else View.VISIBLE
-                arrowView.text = if (expanded) "▶" else "▼"
+                arrowView.rotation = if (expanded) 90f else -90f
             }
             container.addView(header); container.addView(content)
             parent.addView(container)
@@ -163,8 +173,7 @@ class ButtonEditor(
         }
 
         // One tap colours under each colour field; the square next to the field still opens the full picker.
-        val presetColors = listOf("#FFFFFFFF", "#FFBDBDBD", "#FF808080", "#FF3A3A3C", "#FF000000",
-            "#FF0A84FF", "#FF30D158", "#FFFF453A", "#FFFF9F0A", "#FFFFD60A", "#FFBF5AF2", "#FF64D2FF")
+        val presetColors = EditorStyle.PRESET_COLORS
         fun palette(target: EditText): View {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(2), 0, dp(6)) }
             for (hex in presetColors) {
@@ -231,23 +240,26 @@ class ButtonEditor(
                 addView(groupEditText)
             })
         }
-        baseSection.addView(identityRow)
+        // The label first (what people change most), then id and group.
         baseSection.addView(TextView(context).apply { text = context.getString(R.string.virtual_keyboard_menu_button_text_hint) })
-        val buttonTextEditText = EditText(context).apply { layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-        baseSection.addView(LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; addView(buttonTextEditText); addView(Button(context).apply { text = "X"; setOnClickListener { buttonTextEditText.setText("") } }) })
+        val buttonTextEditText = EditText(context).apply { isSingleLine = true }
+        baseSection.addView(buttonTextEditText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
+        baseSection.addView(identityRow)
 
         addSpacerTo(behaviorTabContent, 6)
         val behaviorSection = addCollapsibleSectionTo(behaviorTabContent, context.getString(R.string.virtual_keyboard_section_behavior), true)
         val vkLayout = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
         // The key is chosen from the on-screen keyboard (the chip shows its name); the raw code stays
         // editable in the small field for keys the picker doesn't list.
-        val vkCodeEditText = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_vk_code_hint); textSize = 13f }
+        val vkCodeEditText = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.vke_code_hint); textSize = 13f }
         val vkCodeButton = Button(context).apply { isAllCaps = false; setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) } }
         var keyChipForKeys = true
         val refreshKeyChip = {
             val code = vkCodeEditText.text?.toString()?.trim()?.toIntOrNull()
             vkCodeButton.text = if (!keyChipForKeys) {
-                "JOY_CODE ›"
+                // Gamepad codes are names (A, LB, PAD…).
+                val joy = vkCodeEditText.text?.toString()?.trim().orEmpty()
+                if (joy.isEmpty()) context.getString(R.string.vke_pick_key) else context.getString(R.string.vke_key_chip, joy)
             } else {
                 val name = code?.let { c -> VirtualKeyboardVkCode.VKCode.values().firstOrNull { it.code == c } }
                     ?.let { it.keyName ?: it.name.removePrefix("VK_") }
@@ -265,7 +277,7 @@ class ButtonEditor(
         })
         refreshKeyChip()
         vkLayout.addView(vkCodeButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        vkLayout.addView(vkCodeEditText, LinearLayout.LayoutParams((96 * context.resources.displayMetrics.density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
+        vkLayout.addView(vkCodeEditText, LinearLayout.LayoutParams((84 * context.resources.displayMetrics.density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * context.resources.displayMetrics.density).toInt() })
 
         // 类型选择 Tabs
         var selectedButtonType = VirtualKeyboardElement.ButtonType.Button
@@ -313,7 +325,27 @@ class ButtonEditor(
             override fun onTabUnselected(tab: TabLayout.Tab?) {}; override fun onTabReselected(tab: TabLayout.Tab?) {}
         })
         if (element != null) { selectedButtonType = element!!.buttonType; typeTabLayout.getTabAt(selectedButtonType.ordinal)?.select() }
-        behaviorSection.addView(typeTabLayout); behaviorSection.addView(vkLayout); addSpacerTo(behaviorSection, 6); behaviorSection.addView(edgeHideCheck)
+        behaviorSection.addView(typeTabLayout); behaviorSection.addView(vkLayout)
+        // The chosen type's own options right under the type tabs.
+        behaviorSection.addView(touchpadSectionTitle); behaviorSection.addView(touchpadSensitivity); behaviorSection.addView(touchpadSensitivityText); behaviorSection.addView(rightClickNextTouchCheck)
+        val macroHint = TextView(context).apply {
+            text = context.getString(R.string.vke_macro_hint)
+            setTextColor(Color.parseColor("#FF8E8E93"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setPadding(0, dp(4), 0, dp(4))
+            // An existing button edits its macro right here (button below); a new one only after saving.
+            visibility = if (element == null && selectedButtonType == VirtualKeyboardElement.ButtonType.HotKeys) View.VISIBLE else View.GONE
+        }
+        behaviorSection.addView(macroHint)
+        // Filled in with the existing button's macro and joystick-key buttons further down.
+        val typeActions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
+        behaviorSection.addView(typeActions)
+        typeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) { macroHint.visibility = if (element == null && tab?.position == 1) View.VISIBLE else View.GONE }
+            override fun onTabUnselected(tab: TabLayout.Tab?) {}
+            override fun onTabReselected(tab: TabLayout.Tab?) {}
+        })
+        addSpacerTo(behaviorSection, 6); behaviorSection.addView(edgeHideCheck)
         // The edge-hiding numbers only matter with edge hiding on.
         val edgeOptions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
         behaviorSection.addView(edgeOptions)
@@ -329,7 +361,6 @@ class ButtonEditor(
             setPadding(0, dp(6), 0, 0)
         })
         edgeOptions.addView(edgeHotZonePreviewCheck)
-        behaviorSection.addView(touchpadSectionTitle); behaviorSection.addView(touchpadSensitivity); behaviorSection.addView(touchpadSensitivityText); behaviorSection.addView(rightClickNextTouchCheck)
 
         // --- 外观页签内容 ---
         addSpacerTo(appearanceTabContent, 6)
@@ -372,7 +403,7 @@ class ButtonEditor(
         val borderRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val borderColorEditText = EditText(context).apply { hint = "#AARRGGBB" }
         val borderColorSwatch = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#888888")) }
-        val borderAlphaText = TextView(context).apply { text = context.getString(R.string.vkm_border_alpha, 100) }
+        val borderAlphaText = TextView(context).apply { text = context.getString(R.string.vkm_border_alpha, 100); setPadding(dp(8), 0, 0, 0) }
         val borderAlphaSeek = SeekBar(context).apply { max = 100; progress = 100 }
         val borderLeft = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderLeft.addView(borderColorEditText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); borderLeft.addView(borderColorSwatch)
         val borderRight = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderRight.addView(borderAlphaText); borderRight.addView(borderAlphaSeek)
@@ -382,7 +413,7 @@ class ButtonEditor(
         val borderRowPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val borderColorEditTextPressed = EditText(context).apply { hint = "#AARRGGBB" }
         val borderColorSwatchPressed = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#888888")) }
-        val borderAlphaTextPressed = TextView(context).apply { text = context.getString(R.string.vkm_border_alpha, 100) }
+        val borderAlphaTextPressed = TextView(context).apply { text = context.getString(R.string.vkm_border_alpha, 100); setPadding(dp(8), 0, 0, 0) }
         val borderAlphaSeekPressed = SeekBar(context).apply { max = 100; progress = 100 }
         val borderLeftPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderLeftPressed.addView(borderColorEditTextPressed, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); borderLeftPressed.addView(borderColorSwatchPressed)
         val borderRightPressed = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderRightPressed.addView(borderAlphaTextPressed); borderRightPressed.addView(borderAlphaSeekPressed)
@@ -401,7 +432,7 @@ class ButtonEditor(
         val textRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val textColorEdit = EditText(context).apply { hint = "#AARRGGBB" }
         val textColorSwatch = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#FFFFFFFF")) }
-        val textAlphaText = TextView(context).apply { text = context.getString(R.string.vkm_text_alpha, 100) }
+        val textAlphaText = TextView(context).apply { text = context.getString(R.string.vkm_text_alpha, 100); setPadding(dp(8), 0, 0, 0) }
         val textAlphaSeek = SeekBar(context).apply { max = 100; progress = 100 }
         val textLeft = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textLeft.addView(textColorEdit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); textLeft.addView(textColorSwatch)
         val textRight = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textRight.addView(textAlphaText); textRight.addView(textAlphaSeek)
@@ -410,7 +441,7 @@ class ButtonEditor(
         val textRowPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val textColorEditPressed = EditText(context).apply { hint = "#AARRGGBB" }
         val textColorSwatchPressed = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#FFFFFFFF")) }
-        val textAlphaTextPressed = TextView(context).apply { text = context.getString(R.string.vkm_text_alpha, 100) }
+        val textAlphaTextPressed = TextView(context).apply { text = context.getString(R.string.vkm_text_alpha, 100); setPadding(dp(8), 0, 0, 0) }
         val textAlphaSeekPressed = SeekBar(context).apply { max = 100; progress = 100 }
         val textLeftPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textLeftPressed.addView(textColorEditPressed, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); textLeftPressed.addView(textColorSwatchPressed)
         val textRightPressed = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textRightPressed.addView(textAlphaTextPressed); textRightPressed.addView(textAlphaSeekPressed)
@@ -421,13 +452,84 @@ class ButtonEditor(
         val othersSection = addCollapsibleSectionTo(appearanceTabContent, context.getString(R.string.vkm_others), true)
         val radiusTextView = TextView(context).apply { text = context.getString(R.string.vkm_corner_radius) }; othersSection.addView(radiusTextView)
         val radiusSeekBar = SeekBar(context).apply { max = 255; progress = 10 }; othersSection.addView(radiusSeekBar)
+        radiusTextView.text = context.getString(R.string.virtual_keyboard_menu_radius_hint) + " " + radiusSeekBar.progress
 
         // 样式管理
+        // The form's values, and the appearance part filled back in (editing a button, pasting a style).
+        fun collectValues() = ButtonDataCodec.Values(
+                    borderEnabled = borderEnableCheck.isChecked,
+                    borderWidthPx = borderWidthSeek.progress,
+                    borderColor = ButtonDataCodec.parseColor(borderColorEditText.text.toString()),
+                    borderAlpha = borderAlphaSeek.progress,
+                    textColor = ButtonDataCodec.parseColor(textColorEdit.text.toString()),
+                    textAlpha = textAlphaSeek.progress,
+                    bgColor = ButtonDataCodec.parseColor(bgColorEdit.text.toString()),
+                    bgAlpha = bgAlphaSeek.progress,
+                    bgColorPressed = ButtonDataCodec.parseColor(bgPressedColorEdit.text.toString()),
+                    bgAlphaPressed = bgPressedAlphaSeek.progress,
+                    // Pressed border / text: kept only when they differ from the normal state.
+                    borderColorPressed = ButtonDataCodec.parseColor(borderColorEditTextPressed.text.toString()),
+                    borderAlphaPressed = borderAlphaSeekPressed.progress.takeIf { it != borderAlphaSeek.progress },
+                    textColorPressed = ButtonDataCodec.parseColor(textColorEditPressed.text.toString()),
+                    textAlphaPressed = textAlphaSeekPressed.progress.takeIf { it != textAlphaSeek.progress },
+                    edgeHideEnabled = edgeHideCheck.isChecked,
+                    edgeHideThresholdDp = edgeHideThresholdEdit.text.toString().toIntOrNull(),
+                    edgeHideEdgeZoneDp = edgeHideEdgeZoneEdit.text.toString().toIntOrNull(),
+                    edgeRevealHotZoneDp = edgeRevealHotZoneEdit.text.toString().toIntOrNull(),
+                    edgeRevealSwipeThresholdDp = edgeRevealSwipeEdit.text.toString().toIntOrNull(),
+                    edgeRevealTouchSizeDp = edgeRevealTouchSizeEdit.text.toString().toIntOrNull(),
+                    edgeHotZonePreview = edgeHotZonePreviewCheck.isChecked,
+                    touchpadSensitivity = touchpadSensitivity.progress,
+                    rightClickNextTouch = rightClickNextTouchCheck.isChecked,
+                )
+        fun colorText(c: Int?) = c?.let { ButtonDataCodec.formatColor(it) } ?: ""
+        fun fillAppearance(values: ButtonDataCodec.Values) {
+            borderEnableCheck.isChecked = values.borderEnabled
+            borderWidthSeek.progress = values.borderWidthPx
+            borderColorEditText.setText(colorText(values.borderColor))
+            borderAlphaSeek.progress = values.borderAlpha
+            textColorEdit.setText(colorText(values.textColor))
+            textAlphaSeek.progress = values.textAlpha
+            bgColorEdit.setText(colorText(values.bgColor))
+            bgAlphaSeek.progress = values.bgAlpha
+            bgPressedColorEdit.setText(colorText(values.bgColorPressed))
+            bgPressedAlphaSeek.progress = values.bgAlphaPressed
+            borderColorEditTextPressed.setText(colorText(values.borderColorPressed))
+            borderAlphaSeekPressed.progress = values.borderAlphaPressed ?: values.borderAlpha
+            textColorEditPressed.setText(colorText(values.textColorPressed))
+            textAlphaSeekPressed.progress = values.textAlphaPressed ?: values.textAlpha
+        }
+
         val styleActionsSection = addCollapsibleSectionTo(appearanceTabContent, context.getString(R.string.vkm_style_management), true)
-        styleActionsSection.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_copy_appearance_style); setOnClickListener { VirtualKeyboardConfigurationLoader.copyAppearanceStyle(virtualKeyboard, element, context) } })
-        styleActionsSection.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_paste_appearance_style); setOnClickListener { VirtualKeyboardConfigurationLoader.pasteAppearanceStyle(virtualKeyboard, element, context); virtualKeyboard.refreshLayout() } })
-        styleActionsSection.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_apply_style_to_same_group); setOnClickListener { VirtualKeyboardConfigurationLoader.applyAppearanceStyleToSameGroup(virtualKeyboard, element, context); virtualKeyboard.refreshLayout() } })
-        styleActionsSection.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_paste_appearance_style_to_form); setOnClickListener { try { val style = VirtualKeyboardConfigurationLoader.getAppearanceStyleFromClipboard(context); if (style != null) AppToast.makeText(context, context.getString(R.string.vkm_style_applied_to_form), AppToast.LENGTH_SHORT).show() } catch (e: Exception) { AppToast.makeText(context, context.getString(R.string.vkm_paste_failed), AppToast.LENGTH_SHORT).show() } } })
+        // Copy / paste work on the form: copy what it shows (saved or not), paste fills it in and
+        // Save keeps it, so a later Save can no longer undo a paste.
+        fun styleButton(label: String, onClick: () -> Unit) = styleActionsSection.addView(Button(context).apply {
+            text = label
+            setOnClickListener { onClick() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
+        styleButton(context.getString(R.string.virtual_keyboard_menu_copy_appearance_style)) {
+            val style = JSONObject()
+            style.put("RADIUS", radiusSeekBar.progress.toFloat().toDouble())
+            element?.let { style.put("NORMAL_COLOR", it.normalColor); style.put("PRESSED_COLOR", it.pressedColor) }
+            style.put("BUTTON_DATA", ButtonDataCodec.write(collectValues(), selectedButtonType, JSONObject()))
+            VirtualKeyboardConfigurationLoader.copyAppearanceStyleJson(context, style)
+        }
+        styleButton(context.getString(R.string.virtual_keyboard_menu_paste_appearance_style)) {
+            val style = try { VirtualKeyboardConfigurationLoader.getAppearanceStyleFromClipboard(context) } catch (e: Exception) { null }
+            if (style == null) {
+                AppToast.makeText(context, context.getString(R.string.vk_style_clipboard_empty), AppToast.LENGTH_SHORT).show()
+            } else {
+                fillAppearance(ButtonDataCodec.read(style.optJSONObject("BUTTON_DATA"), borderWidthSeek.progress))
+                if (style.has("RADIUS")) radiusSeekBar.progress = style.optDouble("RADIUS", radiusSeekBar.progress.toDouble()).toInt()
+                AppToast.makeText(context, context.getString(R.string.vkm_style_applied_to_form), AppToast.LENGTH_SHORT).show()
+            }
+        }
+        if (element != null && element.group != -1) {
+            styleButton(context.getString(R.string.virtual_keyboard_menu_apply_style_to_same_group)) {
+                VirtualKeyboardConfigurationLoader.applyAppearanceStyleToSameGroup(virtualKeyboard, element, context)
+                virtualKeyboard.refreshLayout()
+            }
+        }
 
         // --- 实时预览：横屏时固定在左侧，减少切换页签的来回成本 ---
         fun buildSinglePreview(): Pair<FrameLayout, Pair<View, TextView>> {
@@ -444,7 +546,7 @@ class ButtonEditor(
         }
         val previewPanel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = panelBackground()
+            setBackgroundResource(R.drawable.add_pc_panel_background)
             setPadding(dp(10), dp(8), dp(10), dp(9))
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
@@ -634,10 +736,7 @@ class ButtonEditor(
             if (element?.group != -1) groupEditText.setText(element?.group.toString())
 
             val values = ButtonDataCodec.read(element.buttonData, borderWidthSeek.progress)
-            borderEnableCheck.isChecked = values.borderEnabled
-            borderWidthSeek.progress = values.borderWidthPx
-            values.borderColor?.let { borderColorEditText.setText(ButtonDataCodec.formatColor(it)) }
-            borderAlphaSeek.progress = values.borderAlpha
+            fillAppearance(values)
             touchpadSensitivity.progress = values.touchpadSensitivity
             touchpadSensitivityText.text = values.touchpadSensitivity.toString()
             rightClickNextTouchCheck.isChecked = values.rightClickNextTouch
@@ -648,16 +747,6 @@ class ButtonEditor(
             edgeRevealSwipeEdit.setText(values.edgeRevealSwipeThresholdDp.toString())
             edgeRevealTouchSizeEdit.setText(values.edgeRevealTouchSizeDp.toString())
             edgeHotZonePreviewCheck.isChecked = values.edgeHotZonePreview
-            values.textColor?.let { textColorEdit.setText(ButtonDataCodec.formatColor(it)) }
-            textAlphaSeek.progress = values.textAlpha
-            values.bgColor?.let { bgColorEdit.setText(ButtonDataCodec.formatColor(it)) }
-            bgAlphaSeek.progress = values.bgAlpha
-            values.bgColorPressed?.let { bgPressedColorEdit.setText(ButtonDataCodec.formatColor(it)) }
-            bgPressedAlphaSeek.progress = values.bgAlphaPressed
-            values.borderColorPressed?.let { borderColorEditTextPressed.setText(ButtonDataCodec.formatColor(it)) }
-            borderAlphaSeekPressed.progress = values.borderAlphaPressed ?: values.borderAlpha
-            values.textColorPressed?.let { textColorEditPressed.setText(ButtonDataCodec.formatColor(it)) }
-            textAlphaSeekPressed.progress = values.textAlphaPressed ?: values.textAlpha
             updatePreview()
             updateEdgeHotZonePreview()
 
@@ -666,12 +755,24 @@ class ButtonEditor(
             moreSection.addView(actionsContainer)
 
             val setJoyStickButton = Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_set_the_handle_arrow_keys); setOnClickListener { VirtualKeyboardMenu.setJoyStickVKCodeDialog(context, element!!) }; visibility = if (vkCodeEditText.text.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE }
-            actionsContainer.addView(setJoyStickButton)
-            vkCodeEditText.addTextChangedListener(object : TextWatcher { override fun afterTextChanged(s: Editable?) { setJoyStickButton.visibility = if (s.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE }; override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}; override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {} })
+            typeActions.addView(setJoyStickButton)
+            vkCodeEditText.addTextChangedListener(object : TextWatcher { override fun afterTextChanged(s: Editable?) { setJoyStickButton.visibility = if (typeTabLayout.selectedTabPosition == VirtualKeyboardElement.ButtonType.JoyStick.ordinal && s.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE }; override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}; override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {} })
 
             actionsContainer.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_copy_button); setOnClickListener { VirtualKeyboardElementFactory.copyButton(virtualKeyboard, element, context); game?.postNotification(context.getString(R.string.virtual_keyboard_menu_copy_button) + "\n" + element?.elementId, 2000); VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } })
             if (element?.group != -1) { actionsContainer.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_delete_group_button); setOnClickListener { virtualKeyboard.elements.filter { it.group == element?.group }.forEach { virtualKeyboard.removeElementByElement(it) }; VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } }) }
-            actionsContainer.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_macro_edit_button); setOnClickListener { val macroEditor = MacroEditor(context, element!!.buttonData, object : OnMacroDataChangedListener { override fun onMacroDataChanged(newData: JSONObject) { element!!.buttonData = newData; element!!.invalidate(); VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } }); macroEditor.setElements(virtualKeyboard.elements); macroEditor.showMacroEditor() } })
+            val macroEditButton = Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_macro_edit_button); setOnClickListener { val macroEditor = MacroEditor(context, element!!.buttonData, object : OnMacroDataChangedListener { override fun onMacroDataChanged(newData: JSONObject) { element!!.buttonData = newData; element!!.invalidate(); VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } }); macroEditor.setElements(virtualKeyboard.elements); macroEditor.showMacroEditor() } }
+            // Under the Macros/hotkeys type, where the macro is chosen.
+            typeActions.addView(macroEditButton)
+            fun syncMacroButton(type: Int?) {
+                macroEditButton.visibility = if (type == VirtualKeyboardElement.ButtonType.HotKeys.ordinal) View.VISIBLE else View.GONE
+                setJoyStickButton.visibility = if (type == VirtualKeyboardElement.ButtonType.JoyStick.ordinal && vkCodeEditText.text.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE
+            }
+            syncMacroButton(typeTabLayout.selectedTabPosition)
+            typeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+                override fun onTabSelected(tab: TabLayout.Tab?) { syncMacroButton(tab?.position) }
+                override fun onTabUnselected(tab: TabLayout.Tab?) {}
+                override fun onTabReselected(tab: TabLayout.Tab?) {}
+            })
             actionsContainer.addView(Button(context).apply {
                 text = context.getString(R.string.virtual_keyboard_menu_remove_button)
                 setTextColor(Color.parseColor("#FFFFC9C9"))
@@ -724,7 +825,7 @@ class ButtonEditor(
             setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.menu_on_accent))
         }
         headerRow.addView(saveButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)))
-        polish(rootLayout, dp(1))
+        EditorStyle.polish(rootLayout)
 
         // A page over the stream, not a dialog: the whole screen, and back does not throw
         // away changes. With unsaved changes the first back only warns; a second one leaves.
@@ -762,32 +863,7 @@ class ButtonEditor(
                 val radius = radiusSeekBar.progress.toFloat()
                 val group = groupEditText.text.toString().toIntOrNull() ?: -1
 
-                val values = ButtonDataCodec.Values(
-                    borderEnabled = borderEnableCheck.isChecked,
-                    borderWidthPx = borderWidthSeek.progress,
-                    borderColor = ButtonDataCodec.parseColor(borderColorEditText.text.toString()),
-                    borderAlpha = borderAlphaSeek.progress,
-                    textColor = ButtonDataCodec.parseColor(textColorEdit.text.toString()),
-                    textAlpha = textAlphaSeek.progress,
-                    bgColor = ButtonDataCodec.parseColor(bgColorEdit.text.toString()),
-                    bgAlpha = bgAlphaSeek.progress,
-                    bgColorPressed = ButtonDataCodec.parseColor(bgPressedColorEdit.text.toString()),
-                    bgAlphaPressed = bgPressedAlphaSeek.progress,
-                    // Pressed border / text: kept only when they differ from the normal state.
-                    borderColorPressed = ButtonDataCodec.parseColor(borderColorEditTextPressed.text.toString()),
-                    borderAlphaPressed = borderAlphaSeekPressed.progress.takeIf { it != borderAlphaSeek.progress },
-                    textColorPressed = ButtonDataCodec.parseColor(textColorEditPressed.text.toString()),
-                    textAlphaPressed = textAlphaSeekPressed.progress.takeIf { it != textAlphaSeek.progress },
-                    edgeHideEnabled = edgeHideCheck.isChecked,
-                    edgeHideThresholdDp = edgeHideThresholdEdit.text.toString().toIntOrNull(),
-                    edgeHideEdgeZoneDp = edgeHideEdgeZoneEdit.text.toString().toIntOrNull(),
-                    edgeRevealHotZoneDp = edgeRevealHotZoneEdit.text.toString().toIntOrNull(),
-                    edgeRevealSwipeThresholdDp = edgeRevealSwipeEdit.text.toString().toIntOrNull(),
-                    edgeRevealTouchSizeDp = edgeRevealTouchSizeEdit.text.toString().toIntOrNull(),
-                    edgeHotZonePreview = edgeHotZonePreviewCheck.isChecked,
-                    touchpadSensitivity = touchpadSensitivity.progress,
-                    rightClickNextTouch = rightClickNextTouchCheck.isChecked,
-                )
+                val values = collectValues()
                 val data = ButtonDataCodec.write(values, selectedButtonType, element?.buttonData ?: JSONObject())
 
                 if (element != null) {
@@ -810,48 +886,6 @@ class ButtonEditor(
 
     private companion object {
         const val LEAVE_CONFIRM_WINDOW_MS = 3000L
-
-        /**
-         * The old form's plain widgets in the page style: rounded dark buttons without capitals,
-         * and tab labels in normal case.
-         */
-        fun polish(view: View, px: Int) {
-            when {
-                view is Button && view !is android.widget.CompoundButton -> {
-                    view.isAllCaps = false
-                    view.stateListAnimator = null
-                    if (view.currentTextColor != Color.parseColor("#FFFFC9C9")) view.setTextColor(Color.WHITE)
-                    else view.setTextColor(Color.parseColor("#FFFF453A"))
-                    view.background = GradientDrawable().apply {
-                        cornerRadius = 10f * px
-                        setColor(Color.parseColor("#FF2C2C2E"))
-                    }
-                    view.minHeight = 40 * px
-                    view.minimumHeight = 40 * px
-                }
-                view is TabLayout -> {
-                    // Tab labels as given, not in capitals: TabLayout re-caps its own text on
-                    // every selection, so each tab gets its own label view.
-                    val colors = android.content.res.ColorStateList(
-                        arrayOf(intArrayOf(android.R.attr.state_selected), intArrayOf()),
-                        intArrayOf(Color.WHITE, Color.parseColor("#FF8E8E93")))
-                    for (i in 0 until view.tabCount) {
-                        val tab = view.getTabAt(i) ?: continue
-                        if (tab.customView != null) continue
-                        tab.customView = TextView(view.context).apply {
-                            text = tab.text
-                            isAllCaps = false
-                            setTextColor(colors)
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                            gravity = android.view.Gravity.CENTER
-                            maxLines = 1
-                        }
-                    }
-                    return
-                }
-            }
-            if (view is ViewGroup) for (i in 0 until view.childCount) polish(view.getChildAt(i), px)
-        }
 
         /** What the user typed, slid and ticked, to tell whether anything changed. */
         fun snapshot(view: View): String {

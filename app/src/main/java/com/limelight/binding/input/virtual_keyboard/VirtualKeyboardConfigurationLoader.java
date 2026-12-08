@@ -80,6 +80,31 @@ public class VirtualKeyboardConfigurationLoader {
     /**
      * 写入样式到系统剪贴板（文本形式，内容为 JSON）
      */
+    /**
+     * Copies an appearance style built elsewhere (the button settings page copies what its form
+     * shows): RADIUS, optional NORMAL_COLOR / PRESSED_COLOR, and BUTTON_DATA (only style keys are kept).
+     */
+    public static void copyAppearanceStyleJson(@NonNull Context context, @NonNull JSONObject style) {
+        try {
+            JSONObject src = style.optJSONObject("BUTTON_DATA");
+            JSONObject data = new JSONObject();
+            if (src != null) {
+                for (String key : STYLE_BUTTON_DATA_KEYS) {
+                    if (src.has(key)) {
+                        data.put(key, src.get(key));
+                    }
+                }
+            }
+            style.put("BUTTON_DATA", data);
+            sAppearanceStyleClipboard = style;
+            writeStyleToSystemClipboard(context, style);
+            AppToast.makeText(context, context.getString(R.string.vk_style_copied), AppToast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Log.e("heokami", "复制外观样式失败", e);
+            AppToast.makeText(context, context.getString(R.string.vk_style_copy_failed, e.getMessage()), AppToast.LENGTH_SHORT).show();
+        }
+    }
+
     private static void writeStyleToSystemClipboard(@NonNull Context context, @NonNull JSONObject style) {
         try {
             ClipboardManager cm = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);

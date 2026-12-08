@@ -337,6 +337,26 @@ public final class OverlayContainer extends FrameLayout {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    /**
+     * Back from the activity (the key went to the stream, not to a focused dialog): the top modal
+     * dialog gets it. Returns false when none is open.
+     */
+    public boolean handleBack() {
+        // Only modal dialogs and pages; floating panels (touch test, floating keyboard) stay open
+        // and leave Back to the stream.
+        for (int i = dialogEntries.size() - 1; i >= 0; i--) {
+            DialogEntry entry = dialogEntries.get(i);
+            if (!entry.dimBehind) {
+                continue;
+            }
+            if (entry.cancelable && entry.onBackPressed != null) {
+                entry.onBackPressed.run();
+            }
+            return true;
+        }
+        return false;
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !dialogEntries.isEmpty()) {

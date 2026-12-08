@@ -22,4 +22,8 @@
     <string name="perf_template_sample_good">良好</string>
     <string name="perf_template_sample_fair">一般</string>
     <string name="perf_template_sample_poor">較差</string>
+    <string name="vke_code_hint">代碼</string>
+    <string name="vke_macro_hint">巨集在儲存後編輯：選取按鍵 → 設定 → 更多 → 編輯巨集。</string>
+    <string name="vke_macro_add_as_new">另存為新步驟</string>
+    <string name="vke_pick_key_title">選擇按鍵</string>
 </resources>
