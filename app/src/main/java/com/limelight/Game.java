@@ -4953,7 +4953,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (connected) {
                     stopConnection();
                 }
-            } else if (connected && !isBackgroundSuspended) {
+            } else if (connected && !isBackgroundSuspended && !touchTestMode) {
+                // (Touch test: no host to suspend or reconnect to; it would come back to a
+                // "Starting connection" that never ends.)
                 // Surface 被销毁但 Activity 仍在运行（例如快速切换后台），这通常意味着我们必须重建解码器
                 // 此时应该强制进入挂起状态，以便 onResume 触发完整的重连流程
                 Log.i("MoonReconnect", "[Game] surfaceDestroyed: forcing suspendConnection");

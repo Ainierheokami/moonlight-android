@@ -53,6 +53,7 @@ class PerfOverlayTemplateActivity : Activity() {
 
     private lateinit var previewText: android.widget.TextView
     private var sample = 0
+    private lateinit var monoSwitch: android.widget.Switch
 
     private fun buildPreview(parent: android.widget.LinearLayout) {
         ui.section(parent, getString(R.string.perf_template_preview))
@@ -94,6 +95,15 @@ class PerfOverlayTemplateActivity : Activity() {
             }
         }
         ui.fitRow(row)
+
+        // The icons' look applies at once (a setting, not part of the template text).
+        val stylePanel = ui.panel(parent)
+        monoSwitch = ui.switchRow(stylePanel, getString(R.string.perf_icons_monochrome),
+            getString(R.string.perf_icons_monochrome_summary), PerfIcons.isMonochrome(this), firstInPanel = true)
+        monoSwitch.setOnCheckedChangeListener { _, on ->
+            prefs.edit().putBoolean(PerfIcons.PREF_MONOCHROME, on).apply()
+            renderPreview()
+        }
         input.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -108,6 +118,7 @@ class PerfOverlayTemplateActivity : Activity() {
             1 -> PerfIcons.State(68, 0.8f, PerfStatus.ROUTE_RELAY, PerfIcons.MIC_ON, 0.35f)
             else -> PerfIcons.State(160, 6.5f, PerfStatus.ROUTE_RELAY, PerfIcons.MIC_MUTED)
         }
+        val mono = ::monoSwitch.isInitialized && monoSwitch.isChecked
         val (rtt, loss, route, mic) = state
         val data = mapOf(
             "@data1" to "59.94", "@data2" to "HEVC", "@data3" to "${rtt}ms", "@data4" to "1.2/3.4",
@@ -120,9 +131,9 @@ class PerfOverlayTemplateActivity : Activity() {
         val flags = mutableSetOf(com.limelight.heokami.TemplateRenderer.FLAG_EASYTIER, com.limelight.heokami.TemplateRenderer.FLAG_MIC,
             if (route == PerfStatus.ROUTE_DIRECT) com.limelight.heokami.TemplateRenderer.FLAG_DIRECT else com.limelight.heokami.TemplateRenderer.FLAG_RELAY)
         var text: CharSequence? = com.limelight.heokami.TemplateRenderer.render(input.text.toString(), data, flags)
-        text = com.limelight.heokami.mic.MicLevelText.fill(text, true, mic == PerfIcons.MIC_MUTED, state.micLevel)
+        text = com.limelight.heokami.mic.MicLevelText.fill(text, true, mic == PerfIcons.MIC_MUTED, state.micLevel, mono)
         text = PerfIcons.apply(this, text, previewText.textSize, previewText.currentTextColor,
-            state)
+            state.copy(monochrome = mono))
         previewText.text = text
     }
 

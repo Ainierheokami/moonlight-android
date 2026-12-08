@@ -531,7 +531,13 @@ public class VirtualKeyboard {
     }
 
     public void hide() {
-        // 强制退回到非编辑态，确保遮罩与提示在任何“隐藏”路径都被移除
+        if (currentMode == ControllerMode.NewSettingButtons) {
+            // Editing (toolbar, selection, maybe the settings page): going to the background or
+            // losing the stream keeps all of it for when the user is back. Tearing it down here
+            // also removed views while the window was dispatching its visibility change (crash),
+            // and left the toolbar behind with the mode already reset.
+            return;
+        }
         currentMode = ControllerMode.Active;
         for (VirtualKeyboardElement element : elements) {
             element.setVisibility(View.INVISIBLE);
@@ -552,6 +558,10 @@ public class VirtualKeyboard {
     }
 
     public void show() {
+        if (currentMode == ControllerMode.NewSettingButtons) {
+            // Still editing (see hide(), which left everything as it was).
+            return;
+        }
         currentMode = ControllerMode.Active;
         setConfigureButtonVisible(true);
         for (VirtualKeyboardElement element : elements) {

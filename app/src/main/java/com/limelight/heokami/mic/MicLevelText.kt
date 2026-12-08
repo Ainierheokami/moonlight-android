@@ -19,11 +19,12 @@ object MicLevelText {
     /** [text] with every `@mic` replaced, or [text] itself when it has none. */
     @JvmStatic
     fun fill(context: Context, text: CharSequence?, mic: FoundationMicrophone?): CharSequence? =
-        fill(text, mic != null && mic.isActive, mic?.muted == true, mic?.level ?: 0f)
+        fill(text, mic != null && mic.isActive, mic?.muted == true, mic?.level ?: 0f,
+            com.limelight.heokami.perf.PerfIcons.isMonochrome(context))
 
     /** Same, from explicit values (the template page's preview). */
     @JvmStatic
-    fun fill(text: CharSequence?, active: Boolean, muted: Boolean, level: Float): CharSequence? {
+    fun fill(text: CharSequence?, active: Boolean, muted: Boolean, level: Float, monochrome: Boolean = false): CharSequence? {
         if (text == null || !text.contains(PLACEHOLDER)) return text
         val out = SpannableStringBuilder(text)
         var old = out.indexOf(ICON_AND_BAR)
@@ -33,14 +34,14 @@ object MicLevelText {
         }
         var at = out.indexOf(PLACEHOLDER)
         while (at >= 0) {
-            val part = part(active, muted, level)
+            val part = part(active, muted, level, monochrome)
             out.replace(at, at + PLACEHOLDER.length, part)
             at = out.indexOf(PLACEHOLDER, at + part.length)
         }
         return out
     }
 
-    private fun part(active: Boolean, muted: Boolean, level: Float): CharSequence {
+    private fun part(active: Boolean, muted: Boolean, level: Float, monochrome: Boolean): CharSequence {
         val out = SpannableStringBuilder()
         val start = 0
         if (!active) {
@@ -49,11 +50,12 @@ object MicLevelText {
         }
         if (muted) {
             out.append("✕")
-            out.setSpan(ForegroundColorSpan(MUTED), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (!monochrome) out.setSpan(ForegroundColorSpan(MUTED), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             return out
         }
         out.append("\u2009")
-        out.setSpan(MicLevelBar.Span(level), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        // Monochrome: the bar in white like the text.
+        out.setSpan(MicLevelBar.Span(level, if (monochrome) 0xFFFFFFFF.toInt() else MicLevelBar.LIT), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return out
     }
 }

@@ -26,4 +26,26 @@
     <string name="vke_macro_hint">Macros are edited after saving: select the button → Settings → More → Edit macro.</string>
     <string name="vke_macro_add_as_new">Add as new step</string>
     <string name="vke_pick_key_title">Choose a key</string>
+    <string name="perf_icons_monochrome">Monochrome icons</string>
+    <string name="perf_icons_monochrome_summary">State icons in the text colour instead of green / yellow / red</string>
+    <string name="vke_part_key">Key</string>
+    <string name="vke_part_look">Look</string>
+    <string name="vke_part_more">More</string>
+    <string name="vke_label">Label</string>
+    <string name="vke_type">Type</string>
+    <string name="vke_key">Key</string>
+    <string name="vke_background">Background</string>
+    <string name="vke_border">Border</string>
+    <string name="vke_border_width">Width</string>
+    <string name="vke_text">Text</string>
+    <string name="vke_shape">Shape</string>
+    <string name="vke_color">Colour</string>
+    <string name="vke_opacity">Opacity</string>
+    <string name="vke_custom_color">Custom&#8230;</string>
+    <string name="vke_style_copy">Copy</string>
+    <string name="vke_style_paste">Paste</string>
+    <string name="vke_style_to_group">To group</string>
+    <string name="vke_id">ID</string>
+    <string name="vke_group_none">None</string>
+    <string name="vke_hold_preview">hold to see it pressed</string>
 </resources>

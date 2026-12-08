@@ -26,4 +26,26 @@
     <string name="vke_macro_hint">巨集在儲存後編輯：選取按鍵 → 設定 → 更多 → 編輯巨集。</string>
     <string name="vke_macro_add_as_new">另存為新步驟</string>
     <string name="vke_pick_key_title">選擇按鍵</string>
+    <string name="perf_icons_monochrome">單色圖示</string>
+    <string name="perf_icons_monochrome_summary">狀態圖示統一用文字顏色，不用綠/黃/紅</string>
+    <string name="vke_part_key">按鍵</string>
+    <string name="vke_part_look">外觀</string>
+    <string name="vke_part_more">更多</string>
+    <string name="vke_label">顯示文字</string>
+    <string name="vke_type">類型</string>
+    <string name="vke_key">按鍵</string>
+    <string name="vke_background">背景</string>
+    <string name="vke_border">描邊</string>
+    <string name="vke_border_width">粗細</string>
+    <string name="vke_text">文字</string>
+    <string name="vke_shape">形狀</string>
+    <string name="vke_color">顏色</string>
+    <string name="vke_opacity">不透明度</string>
+    <string name="vke_custom_color">自訂&#8230;</string>
+    <string name="vke_style_copy">複製樣式</string>
+    <string name="vke_style_paste">貼上樣式</string>
+    <string name="vke_style_to_group">套用到同組</string>
+    <string name="vke_id">ID</string>
+    <string name="vke_group_none">無</string>
+    <string name="vke_hold_preview">按住查看按下效果</string>
 </resources>

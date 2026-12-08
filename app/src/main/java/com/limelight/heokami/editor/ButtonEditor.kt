@@ -1,64 +1,52 @@
 package com.limelight.heokami.editor
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.preference.PreferenceManager
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
-import android.text.TextUtils
 import android.util.Log
 import android.util.TypedValue
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.CheckBox
+import android.widget.CompoundButton
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.GridLayout
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Spinner
 import android.widget.TextView
-import com.limelight.utils.AppToast
-import com.limelight.utils.OverlayContainer
-import com.limelight.utils.OverlayAlertDialog
-import com.limelight.utils.OverlayManager
 import com.limelight.Game
 import com.limelight.R
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboard
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboardConfigurationLoader
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboardElement
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboardElementFactory
-import com.limelight.preferences.PreferenceConfiguration
-import org.json.JSONException
-import org.json.JSONObject
-import java.lang.Long.parseLong
-import android.widget.FrameLayout
-import android.graphics.drawable.GradientDrawable
-import android.graphics.Color
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.view.MotionEvent
-import kotlin.math.atan2
-import kotlin.math.hypot
-import kotlin.math.min
-import androidx.appcompat.view.ContextThemeWrapper
-import com.google.android.material.tabs.TabLayout
 import com.limelight.heokami.MacroEditor
 import com.limelight.heokami.OnMacroDataChangedListener
 import com.limelight.heokami.VirtualKeyboardMenu
 import com.limelight.heokami.VirtualKeyboardVkCode
+import com.limelight.heokami.ui.PageUi
+import com.limelight.utils.AppToast
+import com.limelight.utils.OverlayContainer
+import com.limelight.utils.OverlayManager
+import org.json.JSONObject
 
 /**
- * The editor for one on-screen keyboard element, or for a new one when [element] is null:
- * identity, behaviour (type, key, edge hiding, touch pad) and appearance with a live preview.
- * Opened over the stream; saving rebuilds the keyboard.
+ * The page for adding a button or changing one, over the stream.
+ *
+ * Left (on top in portrait): the button itself on a stream-like backdrop, in the state being
+ * edited; holding it shows the pressed look. Right: three parts picked at the top —
+ * Key (label, type and what it sends), Look (colours per state, border, shape, style copy) and
+ * More (id, group, edge hiding, copy / delete). Nothing is applied until Save; back with
+ * changes warns once.
  */
 class ButtonEditor(
     private val context: Context,
@@ -66,835 +54,761 @@ class ButtonEditor(
     private val element: VirtualKeyboardElement?,
     private val game: Game? = null,
 ) {
-    @SuppressLint("SetTextI18n")
+    private lateinit var ui: PageUi
+    private fun dp(v: Int) = ui.dp(v)
+    private fun str(id: Int) = context.getString(id)
+    private var built = false
+
+    /** One colour of one state: its code field, opacity slider, swatch and preset row. */
+    private class ColorField(val fallback: Int) {
+        lateinit var edit: EditText
+        lateinit var alpha: SeekBar
+        lateinit var swatch: View
+        lateinit var palette: View
+        fun color(): Int? = ButtonDataCodec.parseColor(edit.text.toString())
+    }
+
+    private val bgNormal = ColorField(0xF0888888.toInt())
+    private val bgPressed = ColorField(0xF00000FF.toInt())
+    private val borderNormal = ColorField(0xFF888888.toInt())
+    private val borderPressed = ColorField(0xFF888888.toInt())
+    private val textNormal = ColorField(Color.WHITE)
+    private val textPressed = ColorField(Color.WHITE)
+    private val colorFields = listOf(bgNormal, bgPressed, borderNormal, borderPressed, textNormal, textPressed)
+
+    private var type = element?.buttonType ?: VirtualKeyboardElement.ButtonType.Button
+    private var editingPressed = false
+    private var holdingPreview = false
+
+    private lateinit var labelEdit: EditText
+    private lateinit var codeEdit: EditText
+    private lateinit var idEdit: EditText
+    private lateinit var groupEdit: EditText
+    private lateinit var radiusSeek: SeekBar
+    private lateinit var borderSwitch: CompoundButton
+    private lateinit var borderWidthSeek: SeekBar
+    private lateinit var touchpadSeek: SeekBar
+    private lateinit var rightClickSwitch: CompoundButton
+    private lateinit var edgeSwitch: CompoundButton
+    private lateinit var edgePreviewSwitch: CompoundButton
+    private lateinit var edgeThreshold: EditText
+    private lateinit var edgeZone: EditText
+    private lateinit var edgeHotZone: EditText
+    private lateinit var edgeSwipe: EditText
+    private lateinit var edgeTouchSize: EditText
+
+    private lateinit var previewButton: TextView
+    private lateinit var previewCaption: TextView
+    private lateinit var subtitle: TextView
+    private lateinit var keyRow: TextView
+    private val typeChips = mutableListOf<TextView>()
+    private val stateViews = mutableListOf<Pair<View, Boolean>>() // view, shown while editing "pressed"
+    private val typePanels = mutableMapOf<VirtualKeyboardElement.ButtonType, View>()
+    private var padKeysRow: View? = null
+
     fun show() {
-        // 定义 dp 辅助函数
-        val density = context.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
+        val activity = OverlayManager.getInstance().resolveActivity(context) ?: return
+        val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        ui = PageUi(activity, compact = landscape)
 
-        // ----------------- 1. 定义辅助函数 (提前定义以解决 Unresolved reference) -----------------
-
-        // 颜色解析辅助
-        fun parseColorSafely(input: String, fallback: Int): Int = ButtonDataCodec.parseColor(input) ?: fallback
-
-        // ----------------- 2. 界面构建 -----------------
-
-        val panelBg = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(8).toFloat()
-            setColor(Color.parseColor("#FF181818"))
-            setStroke(dp(1), Color.parseColor("#FF323232"))
-        }
-        fun panelBackground() = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(8).toFloat()
-            setColor(Color.parseColor("#FF181818"))
-            setStroke(dp(1), Color.parseColor("#FF323232"))
-        }
-
-        val rootLayout = LinearLayout(context).apply {
+        val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 0)
             setBackgroundColor(Color.BLACK)
-            // Keep the header and buttons clear of cutouts and system bars on a full page.
-            fitsSystemWindows = true
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-            )
+            isClickable = true // nothing reaches the stream below
+        }
+        lateinit var tryLeave: () -> Unit
+        val saveButton = header(root) { tryLeave() }
+
+        val body = LinearLayout(context).apply { orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL }
+        root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val stage = previewStage()
+        val settings = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        if (landscape) {
+            body.addView(stage, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.36f).apply { setMargins(dp(12), dp(10), dp(4), dp(12)) })
+            body.addView(settings, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.64f))
+        } else {
+            body.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150)).apply { setMargins(dp(14), dp(10), dp(14), 0) })
+            body.addView(settings, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
 
-        val topTabLayout = TabLayout(ContextThemeWrapper(context, com.google.android.material.R.style.Theme_AppCompat)).apply {
-            setPadding(0, dp(2), 0, dp(2))
-            minimumHeight = 0
-            setBackgroundColor(Color.TRANSPARENT)
-            setSelectedTabIndicatorColor(Color.parseColor("#FF707070"))
-            setTabTextColors(Color.parseColor("#FFB8B8B8"), Color.parseColor("#FFFFFFFF"))
-            try { @Suppress("DEPRECATION") setSelectedTabIndicatorHeight(dp(1)) } catch (_: Throwable) {}
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-        }
-        rootLayout.addView(topTabLayout)
+        // The three parts, switched by a segmented control that stays above the scrolling list.
+        val keyPart = column(); val lookPart = column(); val morePart = column()
+        val parts = listOf(keyPart, lookPart, morePart)
+        val scroll = ScrollView(context).apply { isFillViewport = true; clipToPadding = false; setPadding(dp(12), 0, dp(14), dp(20)) }
+        settings.addView(segmented(listOf(str(R.string.vke_part_key), str(R.string.vke_part_look), str(R.string.vke_part_more)), 0) { i ->
+            parts.forEachIndexed { j, v -> v.visibility = if (i == j) View.VISIBLE else View.GONE }
+            scroll.scrollTo(0, 0)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { setMargins(dp(12), dp(10), dp(14), dp(2)) })
+        val partsBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        parts.forEach { partsBox.addView(it) }
+        lookPart.visibility = View.GONE; morePart.visibility = View.GONE
+        scroll.addView(partsBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        settings.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val scrollView = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        rootLayout.addView(scrollView)
+        lateinit var handle: OverlayContainer.DialogHandle
+        buildKeyPart(keyPart)
+        buildLookPart(lookPart)
+        buildMorePart(morePart) { handle.remove(); virtualKeyboard.hideEdgeHotZonePreview() }
 
-        val contentLayout = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(6))
-        }
-        scrollView.addView(contentLayout)
+        fillFromElement()
+        selectType(type)
+        built = true
+        setEditingState(false)
 
-        // UI 辅助函数
-        fun addSpacerTo(parent: LinearLayout, heightDp: Int) {
-            parent.addView(View(context).apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(heightDp)) })
-        }
-        fun addLabeledNumberFieldTo(parent: LinearLayout, title: String, summary: String, editText: EditText) {
-            parent.addView(TextView(context).apply {
-                text = title
-                setTextColor(Color.parseColor("#FFE6E6E6"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setPadding(0, dp(6), 0, 0)
-            })
-            parent.addView(TextView(context).apply {
-                text = summary
-                setTextColor(Color.parseColor("#FFAEAEB2"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, dp(2), 0, dp(2))
-            })
-            parent.addView(editText)
-        }
-        fun addCollapsibleSectionTo(parent: LinearLayout, title: String, defaultExpanded: Boolean = true): LinearLayout {
-            // Like the work pages: a small grey section title over a rounded panel.
-            val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(10)) }
-            val header = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(10), dp(4), dp(8))
-            }
-            val titleView = TextView(context).apply { text = title; setTextColor(Color.parseColor("#FF8E8E93")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f); typeface = android.graphics.Typeface.DEFAULT_BOLD; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
-            val arrowView = TextView(context).apply { text = "›"; rotation = if (defaultExpanded) -90f else 90f; setTextColor(Color.parseColor("#FF8E8E93")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f); setPadding(dp(6), 0, dp(6), 0) }
-            header.addView(titleView); header.addView(arrowView)
-            val content = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = if (defaultExpanded) View.VISIBLE else View.GONE
-                setBackgroundResource(R.drawable.add_pc_panel_background)
-                setPadding(dp(14), dp(12), dp(14), dp(12))
-            }
-            header.setOnClickListener {
-                val expanded = content.visibility == View.VISIBLE
-                content.visibility = if (expanded) View.GONE else View.VISIBLE
-                arrowView.rotation = if (expanded) 90f else -90f
-            }
-            container.addView(header); container.addView(content)
-            parent.addView(container)
-            return content
-        }
-
-        // One tap colours under each colour field; the square next to the field still opens the full picker.
-        val presetColors = EditorStyle.PRESET_COLORS
-        fun palette(target: EditText): View {
-            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(2), 0, dp(6)) }
-            for (hex in presetColors) {
-                val c = Color.parseColor(hex)
-                row.addView(View(context).apply {
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(c)
-                        setStroke(dp(1), Color.parseColor("#55FFFFFF"))
-                    }
-                    contentDescription = hex
-                    isClickable = true
-                    setOnClickListener { target.setText(hex) }
-                }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
-            }
-            return android.widget.HorizontalScrollView(context).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
+        val opened = snapshot(root) + type
+        var leaveArmedAt = 0L
+        handle = OverlayManager.getInstance().showFullScreenDialog(activity, root, true, false, Runnable { tryLeave() }) ?: return
+        tryLeave = {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (snapshot(root) + type != opened && now - leaveArmedAt > LEAVE_CONFIRM_WINDOW_MS) {
+                leaveArmedAt = now
+                AppToast.makeText(context, str(R.string.vkm_unsaved_back_again), AppToast.LENGTH_SHORT).show()
+            } else {
+                handle.remove()
+                virtualKeyboard.hideEdgeHotZonePreview()
             }
         }
+        saveButton.setOnClickListener { if (save()) { handle.remove(); virtualKeyboard.hideEdgeHotZonePreview() } }
+    }
 
-        // 页签内容容器
-        val baseTabContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val behaviorTabContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        val appearanceTabContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        val previewTabContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        contentLayout.addView(baseTabContent); contentLayout.addView(behaviorTabContent); contentLayout.addView(appearanceTabContent); contentLayout.addView(previewTabContent)
-        (baseTabContent.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
-        (behaviorTabContent.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
-        (appearanceTabContent.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
-        (previewTabContent.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(4)
+    // ---------------------------------------------------------------- header and preview
 
-        topTabLayout.addTab(topTabLayout.newTab().setText(context.getString(R.string.virtual_keyboard_tab_base)))
-        topTabLayout.addTab(topTabLayout.newTab().setText(context.getString(R.string.virtual_keyboard_tab_behavior)))
-        topTabLayout.addTab(topTabLayout.newTab().setText(context.getString(R.string.virtual_keyboard_tab_appearance)))
-        topTabLayout.addOnTabSelectedListener(object: TabLayout.OnTabSelectedListener{
-            override fun onTabSelected(tab: TabLayout.Tab?) {
-                when (tab?.position) {
-                    0 -> { baseTabContent.visibility = View.VISIBLE; behaviorTabContent.visibility = View.GONE; appearanceTabContent.visibility = View.GONE; previewTabContent.visibility = View.GONE }
-                    1 -> { baseTabContent.visibility = View.GONE; behaviorTabContent.visibility = View.VISIBLE; appearanceTabContent.visibility = View.GONE; previewTabContent.visibility = View.GONE }
-                    2 -> { baseTabContent.visibility = View.GONE; behaviorTabContent.visibility = View.GONE; appearanceTabContent.visibility = View.VISIBLE; previewTabContent.visibility = View.GONE }
-                }
-            }
-            override fun onTabUnselected(tab: TabLayout.Tab?) {}
-            override fun onTabReselected(tab: TabLayout.Tab?) {}
-        })
-
-        // --- 基础页签内容 ---
-        val baseSection = addCollapsibleSectionTo(baseTabContent, context.getString(R.string.virtual_keyboard_section_identity), true)
-        val buttonIdEditText = EditText(context).apply { setInputType(InputType.TYPE_CLASS_NUMBER); setText((virtualKeyboard.lastElementId + 1).toString()) }
-        val groupEditText = EditText(context).apply { hint = context.getString(R.string.virtual_keyboard_menu_group_hint_id) }
-        val identityRow = LinearLayout(context).apply {
+    private fun header(root: LinearLayout, onBack: () -> Unit): TextView {
+        val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) }
-                addView(TextView(context).apply { text = context.getString(R.string.virtual_keyboard_menu_button_id_hint) })
-                addView(buttonIdEditText)
-            })
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                addView(TextView(context).apply { text = context.getString(R.string.virtual_keyboard_menu_grouping) })
-                addView(groupEditText)
-            })
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.pc_toolbar_background)
+            setPadding(dp(8), 0, dp(12), 0)
         }
-        // The label first (what people change most), then id and group.
-        baseSection.addView(TextView(context).apply { text = context.getString(R.string.virtual_keyboard_menu_button_text_hint) })
-        val buttonTextEditText = EditText(context).apply { isSingleLine = true }
-        baseSection.addView(buttonTextEditText, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
-        baseSection.addView(identityRow)
+        bar.addView(android.widget.ImageButton(context).apply {
+            setBackgroundResource(R.drawable.pc_toolbar_button_background)
+            setImageResource(R.drawable.ic_settings_back)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            contentDescription = str(android.R.string.cancel)
+            setOnClickListener { onBack() }
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(ui.text(str(if (element != null) R.string.virtual_keyboard_menu_set_button_title else R.string.virtual_keyboard_menu_add_button_title), 16f, ui.textPrimary, bold = true).apply { maxLines = 1 })
+        subtitle = ui.text("", 12f, ui.textSecondary).apply { maxLines = 1 }
+        titles.addView(subtitle)
+        bar.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
+        val save = TextView(context).apply {
+            text = str(if (element != null) R.string.virtual_keyboard_menu_save_button else R.string.vke_add)
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.menu_on_accent))
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.add_pc_primary_button_background)
+            setPadding(dp(18), 0, dp(18), 0)
+        }
+        bar.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)))
+        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        return save
+    }
 
-        addSpacerTo(behaviorTabContent, 6)
-        val behaviorSection = addCollapsibleSectionTo(behaviorTabContent, context.getString(R.string.virtual_keyboard_section_behavior), true)
-        val vkLayout = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) }
-        // The key is chosen from the on-screen keyboard (the chip shows its name); the raw code stays
-        // editable in the small field for keys the picker doesn't list.
-        val vkCodeEditText = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.vke_code_hint); textSize = 13f }
-        val vkCodeButton = Button(context).apply { isAllCaps = false; setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) } }
-        var keyChipForKeys = true
-        val refreshKeyChip = {
-            val code = vkCodeEditText.text?.toString()?.trim()?.toIntOrNull()
-            vkCodeButton.text = if (!keyChipForKeys) {
-                // Gamepad codes are names (A, LB, PAD…).
-                val joy = vkCodeEditText.text?.toString()?.trim().orEmpty()
-                if (joy.isEmpty()) context.getString(R.string.vke_pick_key) else context.getString(R.string.vke_key_chip, joy)
-            } else {
-                val name = code?.let { c -> VirtualKeyboardVkCode.VKCode.values().firstOrNull { it.code == c } }
-                    ?.let { it.keyName ?: it.name.removePrefix("VK_") }
-                when {
-                    code == null -> context.getString(R.string.vke_pick_key)
-                    name != null -> context.getString(R.string.vke_key_chip, name)
-                    else -> context.getString(R.string.vke_key_chip, "#$code")
+    /** The button on a dark "stream", in the state being edited; holding it shows it pressed. */
+    private fun previewStage(): View {
+        val stage = FrameLayout(context).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF1B2735.toInt(), 0xFF3A2F4A.toInt())).apply { cornerRadius = dp(16).toFloat() }
+        }
+        // The button at its real proportions (new buttons: the default 2:1).
+        val w = element?.width?.takeIf { it > 0 } ?: dp(120)
+        val h = element?.height?.takeIf { it > 0 } ?: (w / 2)
+        val scale = minOf(1f, dp(200).toFloat() / w, dp(90).toFloat() / h)
+        previewButton = TextView(context).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            typeface = Typeface.DEFAULT_BOLD
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, (w * scale) * 0.25f)
+            setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> { holdingPreview = true; refresh() }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { holdingPreview = false; refresh() }
                 }
+                true
             }
         }
-        vkCodeEditText.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { refreshKeyChip() }
-        })
-        refreshKeyChip()
-        vkLayout.addView(vkCodeButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        vkLayout.addView(vkCodeEditText, LinearLayout.LayoutParams((84 * context.resources.displayMetrics.density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = (8 * context.resources.displayMetrics.density).toInt() })
+        stage.addView(previewButton, FrameLayout.LayoutParams((w * scale).toInt(), (h * scale).toInt(), Gravity.CENTER))
+        previewCaption = ui.text("", 11f, 0xB3FFFFFF.toInt()).apply { gravity = Gravity.CENTER }
+        stage.addView(previewCaption, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM).apply { bottomMargin = dp(10) })
+        return stage
+    }
 
-        // 类型选择 Tabs
-        var selectedButtonType = VirtualKeyboardElement.ButtonType.Button
-        val typeTabLayout = TabLayout(ContextThemeWrapper(context, com.google.android.material.R.style.Theme_AppCompat)).apply {
-            // Six types: scroll instead of squeezing "Hold for right click" onto two lines.
-            tabMode = TabLayout.MODE_SCROLLABLE
-            setBackgroundColor(Color.TRANSPARENT)
-            setSelectedTabIndicatorColor(Color.WHITE)
-            setTabTextColors(Color.parseColor("#FF8E8E93"), Color.WHITE)
-        }
-        val touchpadSectionTitle = TextView(context).apply { text = context.getString(R.string.vkm_touchpad_sensitivity); visibility = View.GONE }
-        val touchpadSensitivityText = TextView(context).apply { text = "100"; visibility = View.GONE }
-        val touchpadSensitivity = SeekBar(context).apply { max = 300; progress = 100; visibility = View.GONE }
-        val rightClickNextTouchCheck = CheckBox(context).apply { text = context.getString(R.string.virtual_keyboard_right_click_next_touch); visibility = View.GONE }
-        val edgeHideCheck = CheckBox(context).apply { text = context.getString(R.string.virtual_keyboard_menu_edge_hide_enabled) }
-        val edgeHideThresholdEdit = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_edge_hide_threshold); setText("5") }
-        val edgeHideEdgeZoneEdit = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_edge_hide_edge_zone); setText("100") }
-        val edgeRevealHotZoneEdit = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_edge_reveal_hot_zone); setText("100") }
-        val edgeRevealSwipeEdit = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_edge_reveal_swipe_threshold); setText("16") }
-        val edgeRevealTouchSizeEdit = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = context.getString(R.string.virtual_keyboard_menu_edge_reveal_touch_size); setText("100") }
-        val edgeHotZonePreviewCheck = CheckBox(context).apply { text = context.getString(R.string.virtual_keyboard_menu_edge_hot_zone_preview) }
-        touchpadSensitivity.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { touchpadSensitivityText.text = progress.toString() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
+    // ---------------------------------------------------------------- Key
 
-        fun addTypeTab(text: String) { typeTabLayout.addTab(typeTabLayout.newTab().setText(text)) }
-        addTypeTab(context.getString(R.string.button_type_button)); addTypeTab(context.getString(R.string.button_type_hot_keys)); addTypeTab(context.getString(R.string.button_type_joystick)); addTypeTab(context.getString(R.string.button_type_touch_pad)); addTypeTab(context.getString(R.string.button_type_mouse_wheel)); addTypeTab(context.getString(R.string.button_type_right_click_modifier))
-        fun setTouchpadSensitivityVisible(visible: Boolean) {
-            touchpadSectionTitle.visibility = if (visible) View.VISIBLE else View.GONE
-            touchpadSensitivity.visibility = if (visible) View.VISIBLE else View.GONE
-            touchpadSensitivityText.visibility = if (visible) View.VISIBLE else View.GONE
-        }
-        fun setRightClickOptionsVisible(visible: Boolean) {
-            rightClickNextTouchCheck.visibility = if (visible) View.VISIBLE else View.GONE
-        }
-        typeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab?) {
-                when (tab?.position) {
-                    0 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.Button; keyChipForKeys = true; refreshKeyChip(); vkCodeButton.setOnClickListener { VirtualKeyboardMenu.showVKCodeDialog(context, buttonTextEditText, vkCodeEditText) }; vkCodeButton.visibility = View.VISIBLE; vkCodeEditText.visibility = View.VISIBLE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
-                    1 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.HotKeys; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
-                    2 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.JoyStick; keyChipForKeys = false; refreshKeyChip(); vkCodeButton.setOnClickListener { VirtualKeyboardMenu.showJoyStickVKCodeDialog(context, buttonTextEditText, vkCodeEditText) }; vkCodeButton.visibility = View.VISIBLE; vkCodeEditText.visibility = View.VISIBLE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false) }
-                    3 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.TouchPad; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(true); setRightClickOptionsVisible(false) }
-                    4 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.MouseWheel; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(false); if (buttonTextEditText.text.isNullOrBlank()) buttonTextEditText.setText(context.getString(R.string.virtual_keyboard_mouse_wheel_label)) }
-                    5 -> { selectedButtonType = VirtualKeyboardElement.ButtonType.RightClickModifier; vkCodeButton.visibility = View.GONE; vkCodeEditText.visibility = View.GONE; setTouchpadSensitivityVisible(false); setRightClickOptionsVisible(true); if (buttonTextEditText.text.isNullOrBlank()) buttonTextEditText.setText(context.getString(R.string.virtual_keyboard_right_click_modifier_label)) }
-                }
+    private fun buildKeyPart(part: LinearLayout) {
+        val labelCard = card(part, null)
+        labelEdit = inlineField(labelCard, str(R.string.vke_label), str(R.string.virtual_keyboard_menu_button_text_hint), InputType.TYPE_CLASS_TEXT, wide = true)
+
+        val types = VirtualKeyboardElement.ButtonType.values()
+        val names = listOf(R.string.button_type_button, R.string.button_type_hot_keys, R.string.button_type_joystick,
+            R.string.button_type_touch_pad, R.string.button_type_mouse_wheel, R.string.button_type_right_click_modifier)
+        val typeCard = card(part, str(R.string.vke_type))
+        val grid = GridLayout(context).apply { columnCount = 3 }
+        types.forEachIndexed { i, t ->
+            val chip = TextView(context).apply {
+                text = str(names[i])
+                gravity = Gravity.CENTER
+                textSize = 13f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(6), 0, dp(6), 0)
+                setOnClickListener { selectType(t); refresh() }
             }
-            override fun onTabUnselected(tab: TabLayout.Tab?) {}; override fun onTabReselected(tab: TabLayout.Tab?) {}
-        })
-        if (element != null) { selectedButtonType = element!!.buttonType; typeTabLayout.getTabAt(selectedButtonType.ordinal)?.select() }
-        behaviorSection.addView(typeTabLayout); behaviorSection.addView(vkLayout)
-        // The chosen type's own options right under the type tabs.
-        behaviorSection.addView(touchpadSectionTitle); behaviorSection.addView(touchpadSensitivity); behaviorSection.addView(touchpadSensitivityText); behaviorSection.addView(rightClickNextTouchCheck)
-        val macroHint = TextView(context).apply {
-            text = context.getString(R.string.vke_macro_hint)
-            setTextColor(Color.parseColor("#FF8E8E93"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dp(4), 0, dp(4))
-            // An existing button edits its macro right here (button below); a new one only after saving.
-            visibility = if (element == null && selectedButtonType == VirtualKeyboardElement.ButtonType.HotKeys) View.VISIBLE else View.GONE
+            typeChips.add(chip)
+            grid.addView(chip, GridLayout.LayoutParams(GridLayout.spec(i / 3), GridLayout.spec(i % 3, 1f)).apply {
+                width = 0; height = dp(36); setMargins(dp(3), dp(3), dp(3), dp(3))
+            })
         }
-        behaviorSection.addView(macroHint)
-        // Filled in with the existing button's macro and joystick-key buttons further down.
-        val typeActions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
-        behaviorSection.addView(typeActions)
-        typeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab?) { macroHint.visibility = if (element == null && tab?.position == 1) View.VISIBLE else View.GONE }
-            override fun onTabUnselected(tab: TabLayout.Tab?) {}
-            override fun onTabReselected(tab: TabLayout.Tab?) {}
-        })
-        addSpacerTo(behaviorSection, 6); behaviorSection.addView(edgeHideCheck)
-        // The edge-hiding numbers only matter with edge hiding on.
-        val edgeOptions = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        behaviorSection.addView(edgeOptions)
-        addLabeledNumberFieldTo(edgeOptions, context.getString(R.string.virtual_keyboard_menu_edge_hide_threshold), context.getString(R.string.virtual_keyboard_menu_edge_hide_threshold_summary), edgeHideThresholdEdit)
-        addLabeledNumberFieldTo(edgeOptions, context.getString(R.string.virtual_keyboard_menu_edge_hide_edge_zone), context.getString(R.string.virtual_keyboard_menu_edge_hide_edge_zone_summary), edgeHideEdgeZoneEdit)
-        addLabeledNumberFieldTo(edgeOptions, context.getString(R.string.virtual_keyboard_menu_edge_reveal_hot_zone), context.getString(R.string.virtual_keyboard_menu_edge_reveal_hot_zone_summary), edgeRevealHotZoneEdit)
-        addLabeledNumberFieldTo(edgeOptions, context.getString(R.string.virtual_keyboard_menu_edge_reveal_swipe_threshold), context.getString(R.string.virtual_keyboard_menu_edge_reveal_swipe_threshold_summary), edgeRevealSwipeEdit)
-        addLabeledNumberFieldTo(edgeOptions, context.getString(R.string.virtual_keyboard_menu_edge_reveal_touch_size), context.getString(R.string.virtual_keyboard_menu_edge_reveal_touch_size_summary), edgeRevealTouchSizeEdit)
-        edgeOptions.addView(TextView(context).apply {
-            text = context.getString(R.string.virtual_keyboard_menu_edge_hot_zone_preview_summary)
-            setTextColor(Color.parseColor("#FFAEAEB2"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dp(6), 0, 0)
-        })
-        edgeOptions.addView(edgeHotZonePreviewCheck)
+        typeCard.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(8), dp(4), dp(8), dp(4)) })
 
-        // --- 外观页签内容 ---
-        addSpacerTo(appearanceTabContent, 6)
-        val appearanceSection = addCollapsibleSectionTo(appearanceTabContent, context.getString(R.string.virtual_keyboard_section_appearance), true)
-        val appearanceStateTabs = TabLayout(ContextThemeWrapper(context, com.google.android.material.R.style.Theme_AppCompat)).apply { addTab(newTab().setText(context.getString(R.string.virtual_keyboard_state_normal))); addTab(newTab().setText(context.getString(R.string.virtual_keyboard_state_pressed))) }
-        appearanceSection.addView(appearanceStateTabs)
-        var isAppearancePressed = false
-
-        addSpacerTo(appearanceSection, 6)
-        val colorSection = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }; appearanceSection.addView(colorSection); colorSection.addView(TextView(context).apply { text = context.getString(R.string.virtual_keyboard_section_background_color) })
-
-        // 常态背景
-        val bgRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val bgColorEdit = EditText(context).apply { hint = "#AARRGGBB" }
-        val bgColorSwatch = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#888888")) }
-        val bgAlphaSeek = SeekBar(context).apply { max = 100; progress = 100 }
-        val bgAlphaLabel = TextView(context).apply { text = context.getString(R.string.vkm_bg_alpha, 100); setPadding(dp(8), 0, 0, 0) }
-        val bgLeft = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; bgLeft.addView(bgColorEdit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); bgLeft.addView(bgColorSwatch)
-        val bgRight = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; bgRight.addView(bgAlphaLabel); bgRight.addView(bgAlphaSeek)
-        bgRow.addView(bgLeft); bgRow.addView(bgRight); colorSection.addView(bgRow)
-        val bgPalette = palette(bgColorEdit); colorSection.addView(bgPalette)
-        // 按下背景
-        val bgPressedRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val bgPressedColorEdit = EditText(context).apply { hint = "#AARRGGBB" }
-        val bgPressedColorSwatch = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#0000FF")) }
-        val bgPressedAlphaSeek = SeekBar(context).apply { max = 100; progress = 100 }
-        val bgPressedAlphaLabel = TextView(context).apply { text = context.getString(R.string.vkm_bg_alpha, 100); setPadding(dp(8), 0, 0, 0) }
-        val bgPressedLeft = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; bgPressedLeft.addView(bgPressedColorEdit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); bgPressedLeft.addView(bgPressedColorSwatch)
-        val bgPressedRight = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; bgPressedRight.addView(bgPressedAlphaLabel); bgPressedRight.addView(bgPressedAlphaSeek)
-        bgPressedRow.addView(bgPressedLeft); bgPressedRow.addView(bgPressedRight); colorSection.addView(bgPressedRow)
-        val bgPressedPalette = palette(bgPressedColorEdit); colorSection.addView(bgPressedPalette)
-
-        // 描边
-        addSpacerTo(appearanceSection, 6)
-        val borderEnableCheck = CheckBox(context).apply { text = context.getString(R.string.vkm_border_enable); isChecked = true }; appearanceSection.addView(borderEnableCheck)
-        val borderWidthText = TextView(context).apply { text = context.getString(R.string.vkm_border_width) }; appearanceSection.addView(borderWidthText)
-        val borderWidthSeek = SeekBar(context).apply { max = 24; progress = (context.resources.displayMetrics.heightPixels*0.004f).toInt().coerceAtMost(24) }; appearanceSection.addView(borderWidthSeek)
-        appearanceSection.addView(TextView(context).apply { text = context.getString(R.string.vkm_border_color) })
-        // 描边常态
-        val borderRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val borderColorEditText = EditText(context).apply { hint = "#AARRGGBB" }
-        val borderColorSwatch = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#888888")) }
-        val borderAlphaText = TextView(context).apply { text = context.getString(R.string.vkm_border_alpha, 100); setPadding(dp(8), 0, 0, 0) }
-        val borderAlphaSeek = SeekBar(context).apply { max = 100; progress = 100 }
-        val borderLeft = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderLeft.addView(borderColorEditText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); borderLeft.addView(borderColorSwatch)
-        val borderRight = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderRight.addView(borderAlphaText); borderRight.addView(borderAlphaSeek)
-        borderRow.addView(borderLeft); borderRow.addView(borderRight); appearanceSection.addView(borderRow)
-        val borderPalette = palette(borderColorEditText); appearanceSection.addView(borderPalette)
-        // 描边按下
-        val borderRowPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val borderColorEditTextPressed = EditText(context).apply { hint = "#AARRGGBB" }
-        val borderColorSwatchPressed = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#888888")) }
-        val borderAlphaTextPressed = TextView(context).apply { text = context.getString(R.string.vkm_border_alpha, 100); setPadding(dp(8), 0, 0, 0) }
-        val borderAlphaSeekPressed = SeekBar(context).apply { max = 100; progress = 100 }
-        val borderLeftPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderLeftPressed.addView(borderColorEditTextPressed, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); borderLeftPressed.addView(borderColorSwatchPressed)
-        val borderRightPressed = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; borderRightPressed.addView(borderAlphaTextPressed); borderRightPressed.addView(borderAlphaSeekPressed)
-        borderRowPressed.addView(borderLeftPressed); borderRowPressed.addView(borderRightPressed); appearanceSection.addView(borderRowPressed)
-        val borderPressedPalette = palette(borderColorEditTextPressed); appearanceSection.addView(borderPressedPalette)
-
-        fun setBorderSectionEnabled(enabled: Boolean) {
-            borderWidthText.isEnabled = enabled; borderWidthSeek.isEnabled = enabled
-            borderRow.isEnabled = enabled; borderColorEditText.isEnabled = enabled; borderColorSwatch.isEnabled = enabled; borderAlphaText.isEnabled = enabled; borderAlphaSeek.isEnabled = enabled
-            borderRowPressed.isEnabled = enabled; borderColorEditTextPressed.isEnabled = enabled; borderColorSwatchPressed.isEnabled = enabled; borderAlphaTextPressed.isEnabled = enabled; borderAlphaSeekPressed.isEnabled = enabled
+        // What the chosen type sends: one card per type, shown with it.
+        val keyCard = card(part, null)
+        keyRow = valueRow(keyCard, str(R.string.vke_key), "") {
+            if (type == VirtualKeyboardElement.ButtonType.JoyStick) VirtualKeyboardMenu.showJoyStickVKCodeDialog(context, labelEdit, codeEdit)
+            else VirtualKeyboardMenu.showVKCodeDialog(context, labelEdit, codeEdit)
         }
-        setBorderSectionEnabled(borderEnableCheck.isChecked); borderEnableCheck.setOnCheckedChangeListener { _, checked -> setBorderSectionEnabled(checked) }
-
-        // 字体
-        addSpacerTo(appearanceSection, 6); val textSection = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }; appearanceSection.addView(textSection); textSection.addView(TextView(context).apply { text = context.getString(R.string.vkm_font) })
-        val textRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val textColorEdit = EditText(context).apply { hint = "#AARRGGBB" }
-        val textColorSwatch = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#FFFFFFFF")) }
-        val textAlphaText = TextView(context).apply { text = context.getString(R.string.vkm_text_alpha, 100); setPadding(dp(8), 0, 0, 0) }
-        val textAlphaSeek = SeekBar(context).apply { max = 100; progress = 100 }
-        val textLeft = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textLeft.addView(textColorEdit, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); textLeft.addView(textColorSwatch)
-        val textRight = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textRight.addView(textAlphaText); textRight.addView(textAlphaSeek)
-        textRow.addView(textLeft); textRow.addView(textRight); textSection.addView(textRow)
-        val textPalette = palette(textColorEdit); textSection.addView(textPalette)
-        val textRowPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val textColorEditPressed = EditText(context).apply { hint = "#AARRGGBB" }
-        val textColorSwatchPressed = View(context).apply { layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { setMargins(dp(8), dp(4), 0, dp(4)) }; setBackgroundColor(Color.parseColor("#FFFFFFFF")) }
-        val textAlphaTextPressed = TextView(context).apply { text = context.getString(R.string.vkm_text_alpha, 100); setPadding(dp(8), 0, 0, 0) }
-        val textAlphaSeekPressed = SeekBar(context).apply { max = 100; progress = 100 }
-        val textLeftPressed = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textLeftPressed.addView(textColorEditPressed, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)); textLeftPressed.addView(textColorSwatchPressed)
-        val textRightPressed = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }; textRightPressed.addView(textAlphaTextPressed); textRightPressed.addView(textAlphaSeekPressed)
-        textRowPressed.addView(textLeftPressed); textRowPressed.addView(textRightPressed); textSection.addView(textRowPressed)
-        val textPressedPalette = palette(textColorEditPressed); textSection.addView(textPressedPalette)
-
-        // 其他
-        val othersSection = addCollapsibleSectionTo(appearanceTabContent, context.getString(R.string.vkm_others), true)
-        val radiusTextView = TextView(context).apply { text = context.getString(R.string.vkm_corner_radius) }; othersSection.addView(radiusTextView)
-        val radiusSeekBar = SeekBar(context).apply { max = 255; progress = 10 }; othersSection.addView(radiusSeekBar)
-        radiusTextView.text = context.getString(R.string.virtual_keyboard_menu_radius_hint) + " " + radiusSeekBar.progress
-
-        // 样式管理
-        // The form's values, and the appearance part filled back in (editing a button, pasting a style).
-        fun collectValues() = ButtonDataCodec.Values(
-                    borderEnabled = borderEnableCheck.isChecked,
-                    borderWidthPx = borderWidthSeek.progress,
-                    borderColor = ButtonDataCodec.parseColor(borderColorEditText.text.toString()),
-                    borderAlpha = borderAlphaSeek.progress,
-                    textColor = ButtonDataCodec.parseColor(textColorEdit.text.toString()),
-                    textAlpha = textAlphaSeek.progress,
-                    bgColor = ButtonDataCodec.parseColor(bgColorEdit.text.toString()),
-                    bgAlpha = bgAlphaSeek.progress,
-                    bgColorPressed = ButtonDataCodec.parseColor(bgPressedColorEdit.text.toString()),
-                    bgAlphaPressed = bgPressedAlphaSeek.progress,
-                    // Pressed border / text: kept only when they differ from the normal state.
-                    borderColorPressed = ButtonDataCodec.parseColor(borderColorEditTextPressed.text.toString()),
-                    borderAlphaPressed = borderAlphaSeekPressed.progress.takeIf { it != borderAlphaSeek.progress },
-                    textColorPressed = ButtonDataCodec.parseColor(textColorEditPressed.text.toString()),
-                    textAlphaPressed = textAlphaSeekPressed.progress.takeIf { it != textAlphaSeek.progress },
-                    edgeHideEnabled = edgeHideCheck.isChecked,
-                    edgeHideThresholdDp = edgeHideThresholdEdit.text.toString().toIntOrNull(),
-                    edgeHideEdgeZoneDp = edgeHideEdgeZoneEdit.text.toString().toIntOrNull(),
-                    edgeRevealHotZoneDp = edgeRevealHotZoneEdit.text.toString().toIntOrNull(),
-                    edgeRevealSwipeThresholdDp = edgeRevealSwipeEdit.text.toString().toIntOrNull(),
-                    edgeRevealTouchSizeDp = edgeRevealTouchSizeEdit.text.toString().toIntOrNull(),
-                    edgeHotZonePreview = edgeHotZonePreviewCheck.isChecked,
-                    touchpadSensitivity = touchpadSensitivity.progress,
-                    rightClickNextTouch = rightClickNextTouchCheck.isChecked,
-                )
-        fun colorText(c: Int?) = c?.let { ButtonDataCodec.formatColor(it) } ?: ""
-        fun fillAppearance(values: ButtonDataCodec.Values) {
-            borderEnableCheck.isChecked = values.borderEnabled
-            borderWidthSeek.progress = values.borderWidthPx
-            borderColorEditText.setText(colorText(values.borderColor))
-            borderAlphaSeek.progress = values.borderAlpha
-            textColorEdit.setText(colorText(values.textColor))
-            textAlphaSeek.progress = values.textAlpha
-            bgColorEdit.setText(colorText(values.bgColor))
-            bgAlphaSeek.progress = values.bgAlpha
-            bgPressedColorEdit.setText(colorText(values.bgColorPressed))
-            bgPressedAlphaSeek.progress = values.bgAlphaPressed
-            borderColorEditTextPressed.setText(colorText(values.borderColorPressed))
-            borderAlphaSeekPressed.progress = values.borderAlphaPressed ?: values.borderAlpha
-            textColorEditPressed.setText(colorText(values.textColorPressed))
-            textAlphaSeekPressed.progress = values.textAlphaPressed ?: values.textAlpha
+        divider(keyCard)
+        codeEdit = inlineField(keyCard, str(R.string.vke_code_hint), "0", InputType.TYPE_CLASS_TEXT)
+        if (element != null) {
+            divider(keyCard)
+            padKeysRow = valueRow(keyCard, str(R.string.virtual_keyboard_menu_set_the_handle_arrow_keys), "") {
+                VirtualKeyboardMenu.setJoyStickVKCodeDialog(context, element)
+            }.parent as View
         }
+        typePanels[VirtualKeyboardElement.ButtonType.Button] = keyCard
+        typePanels[VirtualKeyboardElement.ButtonType.JoyStick] = keyCard
 
-        val styleActionsSection = addCollapsibleSectionTo(appearanceTabContent, context.getString(R.string.vkm_style_management), true)
-        // Copy / paste work on the form: copy what it shows (saved or not), paste fills it in and
-        // Save keeps it, so a later Save can no longer undo a paste.
-        fun styleButton(label: String, onClick: () -> Unit) = styleActionsSection.addView(Button(context).apply {
-            text = label
-            setOnClickListener { onClick() }
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
-        styleButton(context.getString(R.string.virtual_keyboard_menu_copy_appearance_style)) {
-            val style = JSONObject()
-            style.put("RADIUS", radiusSeekBar.progress.toFloat().toDouble())
-            element?.let { style.put("NORMAL_COLOR", it.normalColor); style.put("PRESSED_COLOR", it.pressedColor) }
-            style.put("BUTTON_DATA", ButtonDataCodec.write(collectValues(), selectedButtonType, JSONObject()))
-            VirtualKeyboardConfigurationLoader.copyAppearanceStyleJson(context, style)
+        val macroCard = card(part, null)
+        if (element != null) {
+            valueRow(macroCard, str(R.string.virtual_keyboard_menu_macro_edit_button), "") {
+                val editor = MacroEditor(context, element.buttonData, object : OnMacroDataChangedListener {
+                    override fun onMacroDataChanged(newData: JSONObject) {
+                        element.buttonData = newData
+                        element.invalidate()
+                        VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
+                    }
+                })
+                editor.setElements(virtualKeyboard.elements)
+                editor.showMacroEditor()
+            }
+        } else {
+            note(macroCard, str(R.string.vke_macro_hint))
         }
-        styleButton(context.getString(R.string.virtual_keyboard_menu_paste_appearance_style)) {
-            val style = try { VirtualKeyboardConfigurationLoader.getAppearanceStyleFromClipboard(context) } catch (e: Exception) { null }
-            if (style == null) {
-                AppToast.makeText(context, context.getString(R.string.vk_style_clipboard_empty), AppToast.LENGTH_SHORT).show()
+        typePanels[VirtualKeyboardElement.ButtonType.HotKeys] = macroCard
+
+        val touchpadCard = card(part, null)
+        touchpadSeek = sliderRow(touchpadCard, str(R.string.vkm_touchpad_sensitivity), 300, 100) { "$it%" }
+        typePanels[VirtualKeyboardElement.ButtonType.TouchPad] = touchpadCard
+
+        val rightClickCard = card(part, null)
+        rightClickSwitch = switchRow(rightClickCard, str(R.string.virtual_keyboard_right_click_next_touch), null)
+        typePanels[VirtualKeyboardElement.ButtonType.RightClickModifier] = rightClickCard
+
+        codeEdit.addTextChangedListener(watcher { refresh() })
+        labelEdit.addTextChangedListener(watcher { refresh() })
+    }
+
+    private fun selectType(t: VirtualKeyboardElement.ButtonType) {
+        type = t
+        typeChips.forEachIndexed { i, chip -> chipLook(chip, i == t.ordinal) }
+        val shown = typePanels[t]
+        typePanels.values.toSet().forEach { it.visibility = if (it === shown) View.VISIBLE else View.GONE }
+        // Wheel and right-click buttons get their usual label if none was typed.
+        if (labelEdit.text.isNullOrBlank()) when (t) {
+            VirtualKeyboardElement.ButtonType.MouseWheel -> labelEdit.setText(str(R.string.virtual_keyboard_mouse_wheel_label))
+            VirtualKeyboardElement.ButtonType.RightClickModifier -> labelEdit.setText(str(R.string.virtual_keyboard_right_click_modifier_label))
+            else -> {}
+        }
+    }
+
+    // ---------------------------------------------------------------- Look
+
+    private fun buildLookPart(part: LinearLayout) {
+        part.addView(segmented(listOf(str(R.string.virtual_keyboard_state_normal), str(R.string.virtual_keyboard_state_pressed)), 0) { i ->
+            setEditingState(i == 1)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)).apply { setMargins(dp(48), dp(10), dp(48), 0) })
+
+        val bg = card(part, str(R.string.vke_background))
+        colorRows(bg, bgNormal, bgPressed)
+
+        val border = card(part, str(R.string.vke_border))
+        borderSwitch = switchRow(border, str(R.string.vkm_border_enable), null).apply { isChecked = true }
+        val borderBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        border.addView(borderBody)
+        divider(borderBody)
+        borderWidthSeek = sliderRow(borderBody, str(R.string.vke_border_width), 24,
+            (context.resources.displayMetrics.heightPixels * 0.004f).toInt().coerceAtMost(24)) { "$it px" }
+        divider(borderBody)
+        colorRows(borderBody, borderNormal, borderPressed)
+        borderSwitch.setOnCheckedChangeListener { _, on -> borderBody.visibility = if (on) View.VISIBLE else View.GONE; refresh() }
+
+        val text = card(part, str(R.string.vke_text))
+        colorRows(text, textNormal, textPressed)
+
+        val shape = card(part, str(R.string.vke_shape))
+        radiusSeek = sliderRow(shape, str(R.string.virtual_keyboard_menu_radius_hint), 255, 10) { "$it px" }
+
+        val style = card(part, str(R.string.vkm_style_management))
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        style.addView(row)
+        smallButton(row, str(R.string.vke_style_copy)) {
+            val json = JSONObject()
+            json.put("RADIUS", radiusSeek.progress.toDouble())
+            element?.let { json.put("NORMAL_COLOR", it.normalColor); json.put("PRESSED_COLOR", it.pressedColor) }
+            json.put("BUTTON_DATA", ButtonDataCodec.write(collectValues(), type, JSONObject()))
+            VirtualKeyboardConfigurationLoader.copyAppearanceStyleJson(context, json)
+        }
+        smallButton(row, str(R.string.vke_style_paste)) {
+            val json = try { VirtualKeyboardConfigurationLoader.getAppearanceStyleFromClipboard(context) } catch (e: Exception) { null }
+            if (json == null) {
+                AppToast.makeText(context, str(R.string.vk_style_clipboard_empty), AppToast.LENGTH_SHORT).show()
             } else {
-                fillAppearance(ButtonDataCodec.read(style.optJSONObject("BUTTON_DATA"), borderWidthSeek.progress))
-                if (style.has("RADIUS")) radiusSeekBar.progress = style.optDouble("RADIUS", radiusSeekBar.progress.toDouble()).toInt()
-                AppToast.makeText(context, context.getString(R.string.vkm_style_applied_to_form), AppToast.LENGTH_SHORT).show()
+                fillAppearance(ButtonDataCodec.read(json.optJSONObject("BUTTON_DATA"), borderWidthSeek.progress))
+                if (json.has("RADIUS")) radiusSeek.progress = json.optDouble("RADIUS", radiusSeek.progress.toDouble()).toInt()
+                AppToast.makeText(context, str(R.string.vkm_style_applied_to_form), AppToast.LENGTH_SHORT).show()
             }
         }
         if (element != null && element.group != -1) {
-            styleButton(context.getString(R.string.virtual_keyboard_menu_apply_style_to_same_group)) {
+            smallButton(row, str(R.string.vke_style_to_group)) {
                 VirtualKeyboardConfigurationLoader.applyAppearanceStyleToSameGroup(virtualKeyboard, element, context)
                 virtualKeyboard.refreshLayout()
             }
         }
+    }
 
-        // --- 实时预览：横屏时固定在左侧，减少切换页签的来回成本 ---
-        fun buildSinglePreview(): Pair<FrameLayout, Pair<View, TextView>> {
-            val container = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
-                    bottomMargin = dp(8)
-                }
-                setPadding(dp(4), dp(4), dp(4), dp(4))
-                background = panelBackground()
+    /** The normal and pressed versions of one colour; only the edited state's is shown. */
+    private fun colorRows(parent: LinearLayout, normal: ColorField, pressed: ColorField) {
+        for ((field, forPressed) in listOf(normal to false, pressed to true)) {
+            val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            parent.addView(box)
+            stateViews.add(box to forPressed)
+            val row = rowLayout()
+            row.addView(ui.text(str(R.string.vke_color), 14f, ui.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            field.edit = compactEdit("#AARRGGBB", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
+                typeface = Typeface.MONOSPACE
+                textSize = 13f
             }
-            val bg = View(context).apply { layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT) }
-            val txt = TextView(context).apply { val lp = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT); lp.gravity = android.view.Gravity.CENTER; layoutParams = lp; text = ""; textSize = 16f; setSingleLine(true); ellipsize = TextUtils.TruncateAt.END; gravity = android.view.Gravity.CENTER }
-            container.addView(bg); container.addView(txt); return container to (bg to txt)
+            row.addView(field.edit, LinearLayout.LayoutParams(dp(124), dp(34)))
+            field.swatch = View(context)
+            row.addView(field.swatch, LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginStart = dp(10) })
+            box.addView(row)
+            field.palette = palette(field)
+            box.addView(field.palette)
+            field.alpha = sliderRow(box, str(R.string.vke_opacity), 100, 100) { "$it%" }
+            field.swatch.setOnClickListener { field.palette.visibility = if (field.palette.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+            field.edit.addTextChangedListener(watcher { refresh() })
         }
-        val previewPanel = LinearLayout(context).apply {
+    }
+
+    /** Preset colours and "Custom…" (the full picker), opened from the swatch. */
+    private fun palette(field: ColorField): View {
+        val wrap = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; visibility = View.GONE }
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(2), dp(14), dp(8)) }
+        for (hex in EditorStyle.PRESET_COLORS) {
+            val c = Color.parseColor(hex)
+            row.addView(View(context).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c); setStroke(dp(1), 0x55FFFFFF) }
+                setOnClickListener { field.edit.setText(ButtonDataCodec.formatColor(c)) }
+            }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) })
+        }
+        row.addView(TextView(context).apply {
+            text = str(R.string.vke_custom_color)
+            setTextColor(ui.textPrimary)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            background = GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(0xFF2C2C2E.toInt()) }
+            setOnClickListener { ColorPicker.show(context, field.edit, View(context)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(26)))
+        wrap.addView(row)
+        return wrap
+    }
+
+    private fun setEditingState(pressed: Boolean) {
+        editingPressed = pressed
+        stateViews.forEach { (v, forPressed) -> v.visibility = if (forPressed == pressed) View.VISIBLE else View.GONE }
+        refresh()
+    }
+
+    // ---------------------------------------------------------------- More
+
+    private fun buildMorePart(part: LinearLayout, close: () -> Unit) {
+        val ids = card(part, str(R.string.virtual_keyboard_section_identity))
+        idEdit = inlineField(ids, str(R.string.vke_id), "", InputType.TYPE_CLASS_NUMBER)
+        idEdit.setText((virtualKeyboard.lastElementId + 1).toString())
+        divider(ids)
+        groupEdit = inlineField(ids, str(R.string.virtual_keyboard_menu_grouping), str(R.string.vke_group_none), InputType.TYPE_CLASS_NUMBER)
+
+        val edge = card(part, null)
+        edgeSwitch = switchRow(edge, str(R.string.virtual_keyboard_menu_edge_hide_enabled), null)
+        val edgeBody = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        edge.addView(edgeBody)
+        fun num(label: Int, value: String): EditText { divider(edgeBody); return inlineField(edgeBody, str(label), "", InputType.TYPE_CLASS_NUMBER).apply { setText(value) } }
+        edgeThreshold = num(R.string.virtual_keyboard_menu_edge_hide_threshold, "5")
+        edgeZone = num(R.string.virtual_keyboard_menu_edge_hide_edge_zone, "100")
+        edgeHotZone = num(R.string.virtual_keyboard_menu_edge_reveal_hot_zone, "100")
+        edgeSwipe = num(R.string.virtual_keyboard_menu_edge_reveal_swipe_threshold, "16")
+        edgeTouchSize = num(R.string.virtual_keyboard_menu_edge_reveal_touch_size, "100")
+        divider(edgeBody)
+        edgePreviewSwitch = switchRow(edgeBody, str(R.string.virtual_keyboard_menu_edge_hot_zone_preview), str(R.string.virtual_keyboard_menu_edge_hot_zone_preview_summary))
+        edgeSwitch.setOnCheckedChangeListener { _, on -> edgeBody.visibility = if (on) View.VISIBLE else View.GONE; updateEdgePreview() }
+        edgePreviewSwitch.setOnCheckedChangeListener { _, _ -> updateEdgePreview() }
+        edgeHotZone.addTextChangedListener(watcher { updateEdgePreview() })
+        edgeTouchSize.addTextChangedListener(watcher { updateEdgePreview() })
+
+        if (element == null) return
+        val actions = card(part, null)
+        valueRow(actions, str(R.string.virtual_keyboard_menu_copy_button), "") {
+            VirtualKeyboardElementFactory.copyButton(virtualKeyboard, element, context)
+            game?.postNotification(str(R.string.virtual_keyboard_menu_copy_button) + "\n" + element.elementId, 2000)
+            VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
+        }
+        if (element.group != -1) {
+            divider(actions)
+            valueRow(actions, str(R.string.virtual_keyboard_menu_delete_group_button), "", danger = true) {
+                virtualKeyboard.elements.filter { it.group == element.group }.forEach { virtualKeyboard.removeElementByElement(it) }
+                VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
+                close()
+            }
+        }
+        divider(actions)
+        valueRow(actions, str(R.string.virtual_keyboard_menu_remove_button), "", danger = true) {
+            try {
+                virtualKeyboard.removeElementByElement(element)
+                VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
+                close()
+            } catch (e: Exception) {
+                Log.e("vk", "delete failed", e)
+            }
+        }
+    }
+
+    private fun updateEdgePreview() {
+        if (element != null && edgeSwitch.isChecked && edgePreviewSwitch.isChecked) {
+            virtualKeyboard.showEdgeHotZonePreview(element,
+                (edgeHotZone.text.toString().toIntOrNull() ?: 100).coerceIn(8, 160),
+                (edgeTouchSize.text.toString().toIntOrNull() ?: 100).coerceIn(24, 240))
+        } else {
+            virtualKeyboard.hideEdgeHotZonePreview()
+        }
+    }
+
+    // ---------------------------------------------------------------- values
+
+    private fun fillFromElement() {
+        val e = element ?: return
+        idEdit.setText(e.elementId.toString())
+        labelEdit.setText(e.text)
+        codeEdit.setText(e.vk_code)
+        radiusSeek.progress = e.radius.toInt()
+        if (e.group != -1) groupEdit.setText(e.group.toString())
+        val v = ButtonDataCodec.read(e.buttonData, borderWidthSeek.progress)
+        fillAppearance(v)
+        touchpadSeek.progress = v.touchpadSensitivity
+        rightClickSwitch.isChecked = v.rightClickNextTouch
+        edgeSwitch.isChecked = v.edgeHideEnabled
+        edgeThreshold.setText(v.edgeHideThresholdDp.toString())
+        edgeZone.setText(v.edgeHideEdgeZoneDp.toString())
+        edgeHotZone.setText(v.edgeRevealHotZoneDp.toString())
+        edgeSwipe.setText(v.edgeRevealSwipeThresholdDp.toString())
+        edgeTouchSize.setText(v.edgeRevealTouchSizeDp.toString())
+        edgePreviewSwitch.isChecked = v.edgeHotZonePreview
+    }
+
+    private fun colorText(c: Int?) = c?.let { ButtonDataCodec.formatColor(it) } ?: ""
+
+    private fun fillAppearance(v: ButtonDataCodec.Values) {
+        borderSwitch.isChecked = v.borderEnabled
+        borderWidthSeek.progress = v.borderWidthPx
+        borderNormal.edit.setText(colorText(v.borderColor)); borderNormal.alpha.progress = v.borderAlpha
+        textNormal.edit.setText(colorText(v.textColor)); textNormal.alpha.progress = v.textAlpha
+        bgNormal.edit.setText(colorText(v.bgColor)); bgNormal.alpha.progress = v.bgAlpha
+        bgPressed.edit.setText(colorText(v.bgColorPressed)); bgPressed.alpha.progress = v.bgAlphaPressed
+        borderPressed.edit.setText(colorText(v.borderColorPressed)); borderPressed.alpha.progress = v.borderAlphaPressed ?: v.borderAlpha
+        textPressed.edit.setText(colorText(v.textColorPressed)); textPressed.alpha.progress = v.textAlphaPressed ?: v.textAlpha
+    }
+
+    private fun collectValues() = ButtonDataCodec.Values(
+        borderEnabled = borderSwitch.isChecked,
+        borderWidthPx = borderWidthSeek.progress,
+        borderColor = borderNormal.color(),
+        borderAlpha = borderNormal.alpha.progress,
+        textColor = textNormal.color(),
+        textAlpha = textNormal.alpha.progress,
+        bgColor = bgNormal.color(),
+        bgAlpha = bgNormal.alpha.progress,
+        bgColorPressed = bgPressed.color(),
+        bgAlphaPressed = bgPressed.alpha.progress,
+        // Pressed border / text: kept only when they differ from the normal state.
+        borderColorPressed = borderPressed.color(),
+        borderAlphaPressed = borderPressed.alpha.progress.takeIf { it != borderNormal.alpha.progress },
+        textColorPressed = textPressed.color(),
+        textAlphaPressed = textPressed.alpha.progress.takeIf { it != textNormal.alpha.progress },
+        edgeHideEnabled = edgeSwitch.isChecked,
+        edgeHideThresholdDp = edgeThreshold.text.toString().toIntOrNull(),
+        edgeHideEdgeZoneDp = edgeZone.text.toString().toIntOrNull(),
+        edgeRevealHotZoneDp = edgeHotZone.text.toString().toIntOrNull(),
+        edgeRevealSwipeThresholdDp = edgeSwipe.text.toString().toIntOrNull(),
+        edgeRevealTouchSizeDp = edgeTouchSize.text.toString().toIntOrNull(),
+        edgeHotZonePreview = edgePreviewSwitch.isChecked,
+        touchpadSensitivity = touchpadSeek.progress,
+        rightClickNextTouch = rightClickSwitch.isChecked,
+    )
+
+    private fun save(): Boolean = try {
+        val id = idEdit.text.toString().toIntOrNull() ?: (virtualKeyboard.lastElementId + 1)
+        val code = codeEdit.text.toString().ifEmpty { "0" }
+        val label = labelEdit.text.toString()
+        val group = groupEdit.text.toString().toIntOrNull() ?: -1
+        val data = ButtonDataCodec.write(collectValues(), type, element?.buttonData ?: JSONObject())
+        if (element != null) {
+            element.elementId = id
+            element.text = label
+            element.vk_code = code
+            element.radius = radiusSeek.progress.toFloat()
+            element.group = group
+            element.buttonType = type
+            element.setButtonData(data)
+            element.invalidate()
+        } else {
+            VirtualKeyboardElementFactory.addButtonByUser(virtualKeyboard, context, id, code, label, type, data)
+        }
+        VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
+        virtualKeyboard.refreshLayout()
+        // The rebuilt layout has new views: keep the edited (or new) button selected.
+        virtualKeyboard.selectElementById(id)
+        true
+    } catch (e: Exception) {
+        Log.e("vk", "save/add failed", e)
+        AppToast.makeText(context, context.getString(R.string.vkm_operation_failed, e.message ?: ""), AppToast.LENGTH_SHORT).show()
+        false
+    }
+
+    /** Preview, swatches, key row and subtitle from the form. */
+    private fun refresh() {
+        if (!built) return
+        val pressed = editingPressed || holdingPreview
+        fun mix(c: Int, pct: Int) = (((c ushr 24) * pct.coerceIn(0, 100) / 100) shl 24) or (c and 0x00FFFFFF)
+        val bg = if (pressed) mix(bgPressed.color() ?: bgPressed.fallback, bgPressed.alpha.progress)
+            else mix(bgNormal.color() ?: bgNormal.fallback, bgNormal.alpha.progress)
+        val borderBase = borderNormal.color() ?: bg
+        val border = if (pressed) mix(borderPressed.color() ?: borderBase, borderPressed.alpha.progress) else mix(borderBase, borderNormal.alpha.progress)
+        val textBase = textNormal.color() ?: Color.WHITE
+        val text = if (pressed) mix(textPressed.color() ?: textBase, textPressed.alpha.progress) else mix(textBase, textNormal.alpha.progress)
+        previewButton.background = GradientDrawable().apply {
+            cornerRadius = radiusSeek.progress.toFloat()
+            setColor(bg)
+            if (borderSwitch.isChecked && borderWidthSeek.progress > 0) setStroke(borderWidthSeek.progress, border)
+        }
+        previewButton.text = labelEdit.text
+        previewButton.setTextColor(text)
+        previewCaption.text = if (editingPressed) str(R.string.virtual_keyboard_state_pressed)
+            else str(if (pressed) R.string.virtual_keyboard_state_pressed else R.string.virtual_keyboard_state_normal) + " · " + str(R.string.vke_hold_preview)
+
+        for (f in colorFields) {
+            f.swatch.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(f.color() ?: f.fallback); setStroke(dp(1), 0x66FFFFFF) }
+        }
+
+        val keyName = keyName()
+        keyRow.text = keyName ?: str(R.string.vke_pick_key).trimEnd('›', ' ')
+        padKeysRow?.visibility = if (type == VirtualKeyboardElement.ButtonType.JoyStick &&
+            codeEdit.text.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE
+        val typeName = typeChips.getOrNull(type.ordinal)?.text ?: ""
+        val sendsKey = type == VirtualKeyboardElement.ButtonType.Button || type == VirtualKeyboardElement.ButtonType.JoyStick
+        subtitle.text = if (keyName != null && sendsKey) "$typeName · $keyName" else typeName
+    }
+
+    /** The chosen key's name (A, F1, PAD…), or null when none. */
+    private fun keyName(): String? {
+        val raw = codeEdit.text?.toString()?.trim().orEmpty()
+        if (raw.isEmpty() || raw == "0") return null
+        if (type == VirtualKeyboardElement.ButtonType.JoyStick) return raw
+        val code = raw.toIntOrNull() ?: return raw
+        return VirtualKeyboardVkCode.VKCode.values().firstOrNull { it.code == code }?.let { it.keyName ?: it.name.removePrefix("VK_") } ?: "#$code"
+    }
+
+    // ---------------------------------------------------------------- building blocks
+
+    private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+
+    /** A rounded group of rows, with an optional grey title above it. */
+    private fun card(parent: LinearLayout, title: String?): LinearLayout {
+        if (title != null) {
+            parent.addView(ui.text(title, 12f, ui.textSecondary, bold = true), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6), dp(14), 0, dp(6)) })
+        }
+        val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.add_pc_panel_background)
-            setPadding(dp(10), dp(8), dp(10), dp(9))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setPadding(0, dp(2), 0, dp(2))
         }
-        previewPanel.addView(TextView(context).apply {
-            text = context.getString(R.string.virtual_keyboard_preview_title)
-            setTextColor(Color.parseColor("#FFFFFFFF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(0, 0, 0, dp(6))
-        })
-        val (normalContainer, normalPair) = buildSinglePreview()
-        val (pressedContainer, pressedPair) = buildSinglePreview()
-        val isLandscapePreview = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        fun captioned(caption: String, box: FrameLayout) = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(TextView(context).apply {
-                text = caption
-                setTextColor(Color.parseColor("#FF8E8E93"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                setPadding(0, 0, 0, dp(3))
-            })
-            box.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(if (isLandscapePreview) 56 else 48))
-            box.background = null
-            box.setPadding(0, 0, 0, 0)
-            addView(box)
+        parent.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = if (title == null) dp(10) else 0 })
+        return card
+    }
+
+    private fun rowLayout() = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(46)
+        setPadding(dp(14), dp(4), dp(14), dp(4))
+    }
+
+    private fun divider(parent: LinearLayout) {
+        parent.addView(View(context).apply { setBackgroundColor(0xFF2C2C2E.toInt()) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(14) })
+    }
+
+    /** Label on the left, a value and "›" on the right; the whole row is the button. Returns the value view. */
+    private fun valueRow(parent: LinearLayout, label: String, value: String, danger: Boolean = false, onClick: () -> Unit): TextView {
+        val row = rowLayout().apply {
+            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, android.graphics.drawable.ColorDrawable(Color.WHITE))
+            isClickable = true
+            setOnClickListener { onClick() }
         }
-        val previewPair = LinearLayout(context).apply {
-            orientation = if (isLandscapePreview) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        }
-        previewPair.addView(captioned(context.getString(R.string.virtual_keyboard_state_normal), normalContainer),
-            if (isLandscapePreview) LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
-        previewPair.addView(captioned(context.getString(R.string.virtual_keyboard_state_pressed), pressedContainer),
-            if (isLandscapePreview) LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
-            else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        previewPanel.addView(previewPair)
-        previewPanel.addView(TextView(context).apply {
-            text = context.getString(R.string.virtual_keyboard_preview_hint)
-            setTextColor(Color.parseColor("#FFB8B8B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(0, dp(2), 0, 0)
-        })
+        row.addView(ui.text(label, 14f, if (danger) ui.textDanger else ui.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val v = ui.text(value, 14f, ui.textSecondary).apply { maxLines = 1 }
+        row.addView(v)
+        if (!danger) row.addView(ui.text("›", 18f, ui.textSecondary).apply { setPadding(dp(8), 0, 0, dp(2)) })
+        parent.addView(row)
+        return v
+    }
 
-        rootLayout.removeView(topTabLayout)
-        rootLayout.removeView(scrollView)
+    /** Label on the left, a compact field on the right (filling the row when [wide]). */
+    private fun inlineField(parent: LinearLayout, label: String, hint: String, inputType: Int, wide: Boolean = false): EditText {
+        val row = rowLayout()
+        row.addView(ui.text(label, 14f, ui.textPrimary), LinearLayout.LayoutParams(
+            if (wide) ViewGroup.LayoutParams.WRAP_CONTENT else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (wide) 0f else 1f))
+        val edit = compactEdit(hint, inputType)
+        if (wide) edit.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        row.addView(edit, if (wide) LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(14) } else LinearLayout.LayoutParams(dp(124), dp(34)))
+        parent.addView(row)
+        return edit
+    }
 
-        val editorColumn = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-        }
-        editorColumn.addView(topTabLayout)
-        editorColumn.addView(scrollView)
+    private fun compactEdit(hint: String, inputType: Int) = EditText(context).apply {
+        this.hint = hint
+        isSingleLine = true
+        this.inputType = inputType
+        setTextColor(ui.textPrimary)
+        setHintTextColor(ui.textSecondary)
+        textSize = 14f
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        setBackgroundResource(R.drawable.add_pc_input_background)
+        setPadding(dp(10), 0, dp(10), 0)
+    }
 
-        val isWideLayout = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val workspaceLayout = LinearLayout(context).apply {
-            orientation = if (isWideLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        if (isWideLayout) {
-            previewPanel.layoutParams = LinearLayout.LayoutParams(dp(220), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                leftMargin = dp(4)
-                rightMargin = dp(12)
-                topMargin = dp(10)
-            }
-            workspaceLayout.addView(editorColumn)
-            workspaceLayout.addView(previewPanel)
-        } else {
-            previewPanel.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(12), dp(8), dp(12), 0)
-            }
-            // Portrait: the preview on top, so it stays in view while scrolling the settings.
-            workspaceLayout.addView(previewPanel)
-            workspaceLayout.addView(editorColumn)
-        }
-        rootLayout.addView(workspaceLayout)
+    private fun switchRow(parent: LinearLayout, label: String, summary: String?): CompoundButton {
+        val row = rowLayout()
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(ui.text(label, 14f, ui.textPrimary))
+        if (summary != null) texts.addView(ui.text(summary, 11f, ui.textSecondary))
+        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
+        val sw = ui.newSwitch(false)
+        row.addView(sw)
+        row.setOnClickListener { sw.toggle() }
+        parent.addView(row)
+        return sw
+    }
 
-        // ----------------- 3. 逻辑绑定 -----------------
-
-        // 辅助：应用颜色与透明度
-        fun applyAlphaToColor(color: Int, alphaPercent: Int): Int {
-            val pct = alphaPercent.coerceIn(0, 100) / 100f
-            val baseA = (color ushr 24) and 0xFF
-            val newA = (baseA * pct).toInt().coerceIn(0, 255)
-            return (newA shl 24) or (color and 0x00FFFFFF)
-        }
-
-        // 定义 updatePreview (使用前面已创建的 Views)
-        val updatePreview = {
-            val normalBase = parseColorSafely(bgColorEdit.text.toString(), 0xF0888888.toInt())
-            val pressedBase = parseColorSafely(bgPressedColorEdit.text.toString(), 0xF00000FF.toInt())
-            val hasBgNormal = bgColorEdit.text?.isNotBlank() == true
-            val hasBgPressed = bgPressedColorEdit.text?.isNotBlank() == true
-            val normalFill = if (hasBgNormal) applyAlphaToColor(parseColorSafely(bgColorEdit.text.toString(), normalBase), bgAlphaSeek.progress) else normalBase
-            val pressedFill = if (hasBgPressed) applyAlphaToColor(parseColorSafely(bgPressedColorEdit.text.toString(), pressedBase), bgPressedAlphaSeek.progress) else pressedBase
-
-            val borderC0 = parseColorSafely(borderColorEditText.text.toString(), normalFill)
-            val borderC = applyAlphaToColor(borderC0, borderAlphaSeek.progress)
-            val strokeW = if (borderEnableCheck.isChecked) borderWidthSeek.progress else 0
-
-            normalPair.first.background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = radiusSeekBar.progress.toFloat(); setColor(normalFill); if (strokeW > 0) setStroke(strokeW, borderC) else setStroke(0, borderC) }
-            val borderPressedC = applyAlphaToColor(parseColorSafely(borderColorEditTextPressed.text.toString(), borderC0), borderAlphaSeekPressed.progress)
-            pressedPair.first.background = GradientDrawable().apply { shape = GradientDrawable.RECTANGLE; cornerRadius = radiusSeekBar.progress.toFloat(); setColor(pressedFill); setStroke(strokeW, borderPressedC) }
-
-            val txt = buttonTextEditText.text?.toString() ?: ""
-            val baseTextColor = parseColorSafely(textColorEdit.text.toString(), Color.WHITE)
-            val baseA = (baseTextColor ushr 24) and 0xFF
-            val textA = (baseA * (textAlphaSeek.progress.coerceIn(0, 100) / 100f)).toInt().coerceIn(0, 255)
-            val composedTextColor = (textA shl 24) or (baseTextColor and 0x00FFFFFF)
-
-            normalPair.second.text = txt; normalPair.second.setTextColor(composedTextColor)
-            val pressedTextColor = applyAlphaToColor(parseColorSafely(textColorEditPressed.text.toString(), baseTextColor), textAlphaSeekPressed.progress)
-            pressedPair.second.text = txt; pressedPair.second.setTextColor(pressedTextColor)
-
-            // 更新色块
-            bgColorSwatch.setBackgroundColor(parseColorSafely(bgColorEdit.text.toString(), 0xF0888888.toInt()))
-            bgPressedColorSwatch.setBackgroundColor(parseColorSafely(bgPressedColorEdit.text.toString(), 0xF00000FF.toInt()))
-            borderColorSwatch.setBackgroundColor(parseColorSafely(borderColorEditText.text.toString(), 0xFF888888.toInt()))
-            borderColorSwatchPressed.setBackgroundColor(parseColorSafely(borderColorEditTextPressed.text.toString(), 0xFF888888.toInt()))
-            textColorSwatch.setBackgroundColor(parseColorSafely(textColorEdit.text.toString(), Color.WHITE))
-            textColorSwatchPressed.setBackgroundColor(parseColorSafely(textColorEditPressed.text.toString(), Color.WHITE))
-        }
-
-        val updateEdgeHotZonePreview = {
-            if (element != null && edgeHideCheck.isChecked && edgeHotZonePreviewCheck.isChecked) {
-                virtualKeyboard.showEdgeHotZonePreview(
-                    element!!,
-                    (edgeRevealHotZoneEdit.text.toString().toIntOrNull() ?: 100).coerceIn(8, 160),
-                    (edgeRevealTouchSizeEdit.text.toString().toIntOrNull() ?: 100).coerceIn(24, 240)
-                )
-            } else {
-                virtualKeyboard.hideEdgeHotZonePreview()
-            }
-        }
-
-        // 绑定监听器
-        val watchers = listOf(bgColorEdit, bgPressedColorEdit, buttonTextEditText, textColorEdit, borderColorEditText, borderColorEditTextPressed, textColorEditPressed)
-        watchers.forEach { it.addTextChangedListener(object : TextWatcher { override fun afterTextChanged(s: Editable?) {}; override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}; override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updatePreview() } }) }
-        val edgeWatchers = listOf(edgeRevealHotZoneEdit, edgeRevealTouchSizeEdit)
-        edgeWatchers.forEach { it.addTextChangedListener(object : TextWatcher { override fun afterTextChanged(s: Editable?) {}; override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}; override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateEdgeHotZonePreview() } }) }
-        edgeHotZonePreviewCheck.setOnCheckedChangeListener { _, _ -> updateEdgeHotZonePreview() }
-        edgeHideCheck.setOnCheckedChangeListener { _, checked ->
-            edgeOptions.visibility = if (checked) View.VISIBLE else View.GONE
-            updateEdgeHotZonePreview()
-        }
-
-        radiusSeekBar.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { radiusTextView.text = context.getString(R.string.virtual_keyboard_menu_radius_hint) + " $progress"; updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        borderWidthSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        bgAlphaSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { bgAlphaLabel.text = context.getString(R.string.vkm_bg_alpha, progress); updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        bgPressedAlphaSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { bgPressedAlphaLabel.text = context.getString(R.string.vkm_bg_alpha, progress); updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        textAlphaSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { textAlphaText.text = context.getString(R.string.vkm_text_alpha, progress); updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        textAlphaSeekPressed.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { textAlphaTextPressed.text = context.getString(R.string.vkm_text_alpha, progress); updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        borderAlphaSeek.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { borderAlphaText.text = context.getString(R.string.vkm_border_alpha, progress); updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-        borderAlphaSeekPressed.setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener{ override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) { borderAlphaTextPressed.text = context.getString(R.string.vkm_border_alpha, progress); updatePreview() }; override fun onStartTrackingTouch(seekBar: SeekBar?) {}; override fun onStopTrackingTouch(seekBar: SeekBar?) {} })
-
-        // 绑定 ShowColorPalette 点击事件 (现在 showColorPalette 已定义)
-        bgColorSwatch.setOnClickListener { ColorPicker.show(context, bgColorEdit, bgColorSwatch) }
-        bgPressedColorSwatch.setOnClickListener { ColorPicker.show(context, bgPressedColorEdit, bgPressedColorSwatch) }
-        borderColorSwatch.setOnClickListener { ColorPicker.show(context, borderColorEditText, borderColorSwatch) }
-        borderColorSwatchPressed.setOnClickListener { ColorPicker.show(context, borderColorEditTextPressed, borderColorSwatchPressed) }
-        textColorSwatch.setOnClickListener { ColorPicker.show(context, textColorEdit, textColorSwatch) }
-        textColorSwatchPressed.setOnClickListener { ColorPicker.show(context, textColorEditPressed, textColorSwatchPressed) }
-
-        fun updateAppearanceStateVisibility() {
-            val showNormal = !isAppearancePressed
-            fun setVisible(v: View, visible: Boolean) { v.visibility = if (visible) View.VISIBLE else View.GONE }
-            setVisible(bgRow, showNormal); setVisible(bgPressedRow, !showNormal)
-            setVisible(borderRow, showNormal); setVisible(borderRowPressed, !showNormal)
-            setVisible(textRow, showNormal); setVisible(textRowPressed, !showNormal)
-            setVisible(bgPalette, showNormal); setVisible(bgPressedPalette, !showNormal)
-            setVisible(borderPalette, showNormal); setVisible(borderPressedPalette, !showNormal)
-            setVisible(textPalette, showNormal); setVisible(textPressedPalette, !showNormal)
-        }
-        updateAppearanceStateVisibility()
-        appearanceStateTabs.addOnTabSelectedListener(object: TabLayout.OnTabSelectedListener{
-            override fun onTabSelected(tab: TabLayout.Tab?) { isAppearancePressed = (tab?.position == 1); updateAppearanceStateVisibility() }
-            override fun onTabUnselected(tab: TabLayout.Tab?) {}
-            override fun onTabReselected(tab: TabLayout.Tab?) {}
-        })
-
-        // ================== 数据回填 ==================
-        lateinit var dialogHandle: OverlayContainer.DialogHandle
-        if (element != null) {
-            buttonIdEditText.setText(element?.elementId.toString())
-            buttonTextEditText.setText(element?.text)
-            vkCodeEditText.setText(element?.vk_code)
-            radiusSeekBar.progress = element?.radius!!.toInt()
-            radiusTextView.text = context.getString(R.string.virtual_keyboard_menu_radius_hint) + " " + radiusSeekBar.progress
-            if (element?.group != -1) groupEditText.setText(element?.group.toString())
-
-            val values = ButtonDataCodec.read(element.buttonData, borderWidthSeek.progress)
-            fillAppearance(values)
-            touchpadSensitivity.progress = values.touchpadSensitivity
-            touchpadSensitivityText.text = values.touchpadSensitivity.toString()
-            rightClickNextTouchCheck.isChecked = values.rightClickNextTouch
-            edgeHideCheck.isChecked = values.edgeHideEnabled
-            edgeHideThresholdEdit.setText(values.edgeHideThresholdDp.toString())
-            edgeHideEdgeZoneEdit.setText(values.edgeHideEdgeZoneDp.toString())
-            edgeRevealHotZoneEdit.setText(values.edgeRevealHotZoneDp.toString())
-            edgeRevealSwipeEdit.setText(values.edgeRevealSwipeThresholdDp.toString())
-            edgeRevealTouchSizeEdit.setText(values.edgeRevealTouchSizeDp.toString())
-            edgeHotZonePreviewCheck.isChecked = values.edgeHotZonePreview
-            updatePreview()
-            updateEdgeHotZonePreview()
-
-            val moreSection = addCollapsibleSectionTo(baseTabContent, context.getString(R.string.virtual_keyboard_section_more), false)
-            val actionsContainer = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            moreSection.addView(actionsContainer)
-
-            val setJoyStickButton = Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_set_the_handle_arrow_keys); setOnClickListener { VirtualKeyboardMenu.setJoyStickVKCodeDialog(context, element!!) }; visibility = if (vkCodeEditText.text.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE }
-            typeActions.addView(setJoyStickButton)
-            vkCodeEditText.addTextChangedListener(object : TextWatcher { override fun afterTextChanged(s: Editable?) { setJoyStickButton.visibility = if (typeTabLayout.selectedTabPosition == VirtualKeyboardElement.ButtonType.JoyStick.ordinal && s.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE }; override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}; override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {} })
-
-            actionsContainer.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_copy_button); setOnClickListener { VirtualKeyboardElementFactory.copyButton(virtualKeyboard, element, context); game?.postNotification(context.getString(R.string.virtual_keyboard_menu_copy_button) + "\n" + element?.elementId, 2000); VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } })
-            if (element?.group != -1) { actionsContainer.addView(Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_delete_group_button); setOnClickListener { virtualKeyboard.elements.filter { it.group == element?.group }.forEach { virtualKeyboard.removeElementByElement(it) }; VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } }) }
-            val macroEditButton = Button(context).apply { text = context.getString(R.string.virtual_keyboard_menu_macro_edit_button); setOnClickListener { val macroEditor = MacroEditor(context, element!!.buttonData, object : OnMacroDataChangedListener { override fun onMacroDataChanged(newData: JSONObject) { element!!.buttonData = newData; element!!.invalidate(); VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context) } }); macroEditor.setElements(virtualKeyboard.elements); macroEditor.showMacroEditor() } }
-            // Under the Macros/hotkeys type, where the macro is chosen.
-            typeActions.addView(macroEditButton)
-            fun syncMacroButton(type: Int?) {
-                macroEditButton.visibility = if (type == VirtualKeyboardElement.ButtonType.HotKeys.ordinal) View.VISIBLE else View.GONE
-                setJoyStickButton.visibility = if (type == VirtualKeyboardElement.ButtonType.JoyStick.ordinal && vkCodeEditText.text.toString() == VirtualKeyboardVkCode.JoyCode.JOY_PAD.code.toString()) View.VISIBLE else View.GONE
-            }
-            syncMacroButton(typeTabLayout.selectedTabPosition)
-            typeTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab?) { syncMacroButton(tab?.position) }
-                override fun onTabUnselected(tab: TabLayout.Tab?) {}
-                override fun onTabReselected(tab: TabLayout.Tab?) {}
-            })
-            actionsContainer.addView(Button(context).apply {
-                text = context.getString(R.string.virtual_keyboard_menu_remove_button)
-                setTextColor(Color.parseColor("#FFFFC9C9"))
-                setOnClickListener {
-                    try {
-                        virtualKeyboard.removeElementByElement(element)
-                        VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
-                        dialogHandle.remove()
-                        virtualKeyboard.hideEdgeHotZonePreview()
-                    } catch (e: Exception) {
-                        Log.e("vk", "delete failed", e)
-                    }
-                }
+    /** "Label   value" over a slider. */
+    private fun sliderRow(parent: LinearLayout, label: String, max: Int, value: Int, format: (Int) -> String): SeekBar {
+        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4)) }
+        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        top.addView(ui.text(label, 14f, ui.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val shown = ui.text(format(value), 13f, ui.textSecondary)
+        top.addView(shown)
+        box.addView(top)
+        val seek = SeekBar(context).apply {
+            this.max = max
+            progress = value
+            progressTintList = ColorStateList.valueOf(Color.WHITE)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            progressBackgroundTintList = ColorStateList.valueOf(0xFF48484A.toInt())
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { shown.text = format(p); refresh() }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
             })
         }
+        box.addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
+        parent.addView(box)
+        return seek
+    }
 
-        // Toolbar like the other work pages: back (asks before dropping changes), title, Save.
-        lateinit var tryLeave: () -> Unit
-        val headerRow = LinearLayout(context).apply {
+    private fun note(parent: LinearLayout, text: String) {
+        parent.addView(ui.text(text, 12f, ui.textSecondary).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) })
+    }
+
+    private fun smallButton(row: LinearLayout, label: String, onClick: () -> Unit) {
+        row.addView(TextView(context).apply {
+            text = label
+            gravity = Gravity.CENTER
+            textSize = 13f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(ui.textPrimary)
+            setBackgroundResource(R.drawable.modern_dialog_secondary_button_background)
+            setPadding(dp(6), 0, dp(6), 0)
+            setOnClickListener { onClick() }
+        }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { if (row.childCount > 0) marginStart = dp(8) })
+    }
+
+    /** A pill row of options; the chosen one is white. */
+    private fun segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit): LinearLayout {
+        val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.pc_toolbar_background)
-            setPadding(dp(8), 0, dp(12), 0)
-            addView(android.widget.ImageButton(context).apply {
-                setBackgroundResource(R.drawable.pc_toolbar_button_background)
-                setImageResource(R.drawable.ic_settings_back)
-                scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                contentDescription = context.getString(android.R.string.cancel)
-                setOnClickListener { tryLeave() }
-            }, LinearLayout.LayoutParams(dp(40), dp(40)))
-            addView(TextView(context).apply {
-                text = if (element != null) context.getString(R.string.virtual_keyboard_menu_set_button_title) else context.getString(R.string.virtual_keyboard_menu_add_button_title)
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF1C1C1E.toInt()) }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        val items = options.map { label ->
+            TextView(context).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 13f
                 maxLines = 1
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
-        }
-        rootLayout.addView(headerRow, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
-        val saveButton = Button(context).apply {
-            text = context.getString(if (element != null) R.string.virtual_keyboard_menu_save_button else R.string.vke_add)
-            isAllCaps = false
-            textSize = 14f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            stateListAnimator = null
-            minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
-            setPadding(dp(18), 0, dp(18), 0)
-            setBackgroundResource(R.drawable.add_pc_primary_button_background)
-            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.menu_on_accent))
-        }
-        headerRow.addView(saveButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)))
-        EditorStyle.polish(rootLayout)
-
-        // A page over the stream, not a dialog: the whole screen, and back does not throw
-        // away changes. With unsaved changes the first back only warns; a second one leaves.
-        val activity = OverlayManager.getInstance().resolveActivity(context)
-        val opened = snapshot(rootLayout) + selectedButtonType
-        var leaveArmedAt = 0L
-        dialogHandle = (if (activity != null) OverlayManager.getInstance().showFullScreenDialog(
-            activity,
-            rootLayout,
-            true,
-            false,
-            Runnable { tryLeave() }) else null) ?: run {
-            virtualKeyboard.hideEdgeHotZonePreview()
-            return
-        }
-        tryLeave = {
-                val now = android.os.SystemClock.elapsedRealtime()
-                val changed = snapshot(rootLayout) + selectedButtonType != opened
-                if (changed && now - leaveArmedAt > LEAVE_CONFIRM_WINDOW_MS) {
-                    leaveArmedAt = now
-                    AppToast.makeText(context, context.getString(R.string.vkm_unsaved_back_again), AppToast.LENGTH_SHORT).show()
-                } else {
-                    dialogHandle.remove()
-                    virtualKeyboard.hideEdgeHotZonePreview()
-                }
-        }
-        updatePreview()
-        edgeOptions.visibility = if (edgeHideCheck.isChecked) View.VISIBLE else View.GONE
-
-        saveButton.setOnClickListener {
-            try {
-                val buttonId = buttonIdEditText.text.toString().toIntOrNull() ?: (virtualKeyboard.lastElementId + 1)
-                val vkCode = vkCodeEditText.text.toString().ifEmpty { "0" }
-                val buttonText = buttonTextEditText.text.toString()
-                val radius = radiusSeekBar.progress.toFloat()
-                val group = groupEditText.text.toString().toIntOrNull() ?: -1
-
-                val values = collectValues()
-                val data = ButtonDataCodec.write(values, selectedButtonType, element?.buttonData ?: JSONObject())
-
-                if (element != null) {
-                    element!!.apply { elementId = buttonId; text = buttonText; vk_code = vkCode; this.radius = radius; this.group = group; buttonType = selectedButtonType; setButtonData(data); invalidate() }
-                } else {
-                    VirtualKeyboardElementFactory.addButtonByUser(virtualKeyboard, context, buttonId, vkCode, buttonText, selectedButtonType, data)
-                }
-                VirtualKeyboardConfigurationLoader.saveProfile(virtualKeyboard, context)
-                virtualKeyboard.refreshLayout()
-                // The rebuilt layout has new views: keep the edited (or new) button selected.
-                virtualKeyboard.selectElementById(buttonId)
-                dialogHandle.remove()
-                virtualKeyboard.hideEdgeHotZonePreview()
-            } catch (e: Exception) {
-                Log.e("vk", "save/add failed", e)
-                AppToast.makeText(context, context.getString(R.string.vkm_operation_failed, e.message ?: ""), AppToast.LENGTH_SHORT).show()
             }
         }
+        fun mark(i: Int) = items.forEachIndexed { j, t -> segmentLook(t, i == j) }
+        items.forEachIndexed { i, t ->
+            t.setOnClickListener { mark(i); onSelect(i) }
+            bar.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        mark(selected)
+        return bar
+    }
+
+    private fun segmentLook(view: TextView, on: Boolean) {
+        view.background = if (on) GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xFF48484A.toInt()) } else null
+        view.setTextColor(if (on) Color.WHITE else 0xFFAEAEB2.toInt())
+        view.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+
+    /** Type chips: the chosen one white with dark text. */
+    private fun chipLook(view: TextView, on: Boolean) {
+        view.background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(if (on) Color.WHITE else 0xFF2C2C2E.toInt()) }
+        view.setTextColor(if (on) androidx.core.content.ContextCompat.getColor(context, R.color.menu_on_accent) else 0xFFE5E5EA.toInt())
+        view.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+    }
+
+    private fun watcher(onChange: () -> Unit) = object : TextWatcher {
+        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        override fun afterTextChanged(s: Editable?) = onChange()
     }
 
     private companion object {
         const val LEAVE_CONFIRM_WINDOW_MS = 3000L
 
-        /** What the user typed, slid and ticked, to tell whether anything changed. */
+        /** What the user typed, slid and switched, to tell whether anything changed. */
         fun snapshot(view: View): String {
             val out = StringBuilder()
             fun walk(v: View) {
                 when (v) {
                     is EditText -> out.append(v.text).append('\u0001')
                     is SeekBar -> out.append(v.progress).append('\u0001')
-                    is CheckBox -> out.append(v.isChecked).append('\u0001')
+                    is CompoundButton -> out.append(v.isChecked).append('\u0001')
                 }
                 if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }

@@ -24,6 +24,9 @@ import com.limelight.heokami.mic.FoundationMicrophone
  * - `mic`: Foundation microphone, filling green with the level and a thin level bar beside it;
  *   red crossed out when muted (hidden when off)
  *
+ * Monochrome style ([PREF_MONOCHROME]): everything in the text colour; states then show only by
+ * shape (bars lit, mic filled or crossed out).
+ *
  * Unknown names stay as written, so a typo shows up in the overlay.
  */
 object PerfIcons {
@@ -32,6 +35,14 @@ object PerfIcons {
     const val FAIR = 0xFFFFD60A.toInt()
     const val BAD = 0xFFFF453A.toInt()
     private const val DIM = 0x66FFFFFF
+
+    /** Preference: state icons in the text colour instead of green / yellow / red. */
+    const val PREF_MONOCHROME = "perf_icons_monochrome"
+
+    @JvmStatic
+    @Suppress("DEPRECATION")
+    fun isMonochrome(context: Context): Boolean =
+        android.preference.PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_MONOCHROME, false)
 
     /** Names for the template help, in a sensible order. */
     @JvmField
@@ -48,7 +59,8 @@ object PerfIcons {
     )
 
     /** What the state icons show; mic: [MIC_OFF], [MIC_ON] or [MIC_MUTED]. */
-    data class State(val rttMs: Int, val lossPercent: Float, val route: Int, val mic: Int, val micLevel: Float = 0f)
+    data class State(val rttMs: Int, val lossPercent: Float, val route: Int, val mic: Int, val micLevel: Float = 0f,
+                     val monochrome: Boolean = false)
     const val MIC_OFF = 0
     const val MIC_ON = 1
     const val MIC_MUTED = 2
@@ -64,7 +76,7 @@ object PerfIcons {
 
     @JvmStatic
     fun apply(context: Context, text: CharSequence?, textSizePx: Float, textColor: Int, mic: FoundationMicrophone?): CharSequence? =
-        apply(context, text, textSizePx, textColor, liveState(mic))
+        apply(context, text, textSizePx, textColor, liveState(mic).copy(monochrome = isMonochrome(context)))
 
     @JvmStatic
     fun apply(context: Context, text: CharSequence?, textSizePx: Float, textColor: Int, state: State): CharSequence? {
@@ -95,18 +107,22 @@ object PerfIcons {
     private fun iconFor(context: Context, name: String, textColor: Int, state: State): Drawable? {
         plain[name]?.let { return tinted(context, it, textColor) }
         val q = PerfStatus.quality(state.rttMs, state.lossPercent)
+        // A state colour, or the text colour in the monochrome style.
+        fun c(color: Int) = if (state.monochrome) textColor else color
         return when (name) {
-            "net" -> SignalBars(q, gradeColor(q, textColor))
-            "latency" -> tinted(context, R.drawable.ic_perf_timer, gradeColor(PerfStatus.quality(state.rttMs, 0f), textColor))
-            "loss" -> tinted(context, R.drawable.ic_perf_loss, lossColor(state.lossPercent, textColor))
+            "net" -> SignalBars(q, c(gradeColor(q, textColor)))
+            "latency" -> tinted(context, R.drawable.ic_perf_timer, c(gradeColor(PerfStatus.quality(state.rttMs, 0f), textColor)))
+            "loss" -> tinted(context, R.drawable.ic_perf_loss, c(lossColor(state.lossPercent, textColor)))
             "route" -> when (state.route) {
-                PerfStatus.ROUTE_DIRECT -> tinted(context, R.drawable.ic_perf_link, GOOD)
-                PerfStatus.ROUTE_RELAY -> tinted(context, R.drawable.ic_perf_link, FAIR)
+                PerfStatus.ROUTE_DIRECT -> tinted(context, R.drawable.ic_perf_link, c(GOOD))
+                PerfStatus.ROUTE_RELAY -> tinted(context, R.drawable.ic_perf_link, c(FAIR))
                 else -> HIDDEN
             }
             "mic" -> when (state.mic) {
-                MIC_ON -> MicIcon(tinted(context, R.drawable.ic_mic, textColor), tinted(context, R.drawable.ic_mic, GOOD), state.micLevel)
-                MIC_MUTED -> tinted(context, R.drawable.ic_mic_off, BAD)
+                MIC_ON -> MicIcon(
+                    tinted(context, R.drawable.ic_perf_mic, if (state.monochrome) (textColor and 0x00FFFFFF) or 0x99000000.toInt() else textColor),
+                    tinted(context, R.drawable.ic_perf_mic, c(GOOD)), state.micLevel, c(com.limelight.heokami.mic.MicLevelBar.LIT))
+                MIC_MUTED -> tinted(context, R.drawable.ic_perf_mic_off, c(BAD))
                 else -> HIDDEN
             }
             else -> null
@@ -139,15 +155,20 @@ object PerfIcons {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = RectF()
         override fun draw(canvas: Canvas) {
+            // Inside the same margins as the line icons (about 3.5 of 24 each side), bars as wide as their stroke.
             val b = bounds
-            val gap = b.width() * 0.08f
-            val w = (b.width() - gap * 3) / 4f
+            val inset = b.height() * 3.5f / 24f
+            val left0 = b.left + inset
+            val bottom = b.bottom - inset
+            val full = b.height() - inset * 2
+            val w = b.height() * 2.6f / 24f
+            val step = (b.width() - inset * 2 - w) / 3f
             for (i in 0 until 4) {
-                val h = b.height() * (0.35f + 0.65f * (i + 1) / 4f)
-                val left = b.left + i * (w + gap)
-                r.set(left, b.bottom - h, left + w, b.bottom.toFloat())
+                val h = full * (0.3f + 0.7f * (i + 1) / 4f)
+                val left = left0 + i * step
+                r.set(left, bottom - h, left + w, bottom)
                 paint.color = if (i < lit) color else DIM
-                canvas.drawRoundRect(r, w / 3, w / 3, paint)
+                canvas.drawRoundRect(r, w / 2, w / 2, paint)
             }
         }
         override fun setAlpha(alpha: Int) {}
@@ -157,7 +178,7 @@ object PerfIcons {
     }
 
     /** Microphone in the text colour, green from the bottom up to [level], and a thin level bar on its right. */
-    private class MicIcon(private val outline: Drawable, private val fill: Drawable, private val level: Float) : Drawable() {
+    private class MicIcon(private val outline: Drawable, private val fill: Drawable, private val level: Float, private val barColor: Int) : Drawable() {
         override fun draw(canvas: Canvas) {
             val b = bounds
             val iconRight = b.left + b.height()
@@ -172,7 +193,7 @@ object PerfIcons {
             }
             val w = (b.height() * 0.14f).coerceAtLeast(2f)
             val left = iconRight + b.height() * 0.06f
-            com.limelight.heokami.mic.MicLevelBar.draw(canvas, left, b.top + b.height() * 0.08f, left + w, b.bottom - b.height() * 0.08f, level)
+            com.limelight.heokami.mic.MicLevelBar.draw(canvas, left, b.top + b.height() * 0.14f, left + w, b.bottom - b.height() * 0.14f, level, barColor)
         }
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
