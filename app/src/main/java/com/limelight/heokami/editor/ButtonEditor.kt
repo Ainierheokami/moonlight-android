@@ -55,6 +55,7 @@ class ButtonEditor(
     private val game: Game? = null,
 ) {
     private lateinit var ui: PageUi
+    private lateinit var kit: EditorKit
     private fun dp(v: Int) = ui.dp(v)
     private fun str(id: Int) = context.getString(id)
     private var built = false
@@ -110,6 +111,7 @@ class ButtonEditor(
         val activity = OverlayManager.getInstance().resolveActivity(context) ?: return
         val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         ui = PageUi(activity, compact = landscape)
+        kit = EditorKit(activity, ui)
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -155,12 +157,12 @@ class ButtonEditor(
         built = true
         setEditingState(false)
 
-        val opened = snapshot(root) + type
+        val opened = EditorKit.snapshot(root) + type
         var leaveArmedAt = 0L
         handle = OverlayManager.getInstance().showFullScreenDialog(activity, root, true, false, Runnable { tryLeave() }) ?: return
         tryLeave = {
             val now = android.os.SystemClock.elapsedRealtime()
-            if (snapshot(root) + type != opened && now - leaveArmedAt > LEAVE_CONFIRM_WINDOW_MS) {
+            if (EditorKit.snapshot(root) + type != opened && now - leaveArmedAt > EditorKit.LEAVE_CONFIRM_WINDOW_MS) {
                 leaveArmedAt = now
                 AppToast.makeText(context, str(R.string.vkm_unsaved_back_again), AppToast.LENGTH_SHORT).show()
             } else {
@@ -174,37 +176,11 @@ class ButtonEditor(
     // ---------------------------------------------------------------- header and preview
 
     private fun header(root: LinearLayout, onBack: () -> Unit): TextView {
-        val bar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(R.drawable.pc_toolbar_background)
-            setPadding(dp(8), 0, dp(12), 0)
-        }
-        bar.addView(android.widget.ImageButton(context).apply {
-            setBackgroundResource(R.drawable.pc_toolbar_button_background)
-            setImageResource(R.drawable.ic_settings_back)
-            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            contentDescription = str(android.R.string.cancel)
-            setOnClickListener { onBack() }
-        }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(ui.text(str(if (element != null) R.string.virtual_keyboard_menu_set_button_title else R.string.virtual_keyboard_menu_add_button_title), 16f, ui.textPrimary, bold = true).apply { maxLines = 1 })
-        subtitle = ui.text("", 12f, ui.textSecondary).apply { maxLines = 1 }
-        titles.addView(subtitle)
-        bar.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(12) })
-        val save = TextView(context).apply {
-            text = str(if (element != null) R.string.virtual_keyboard_menu_save_button else R.string.vke_add)
-            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.menu_on_accent))
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setBackgroundResource(R.drawable.add_pc_primary_button_background)
-            setPadding(dp(18), 0, dp(18), 0)
-        }
-        bar.addView(save, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)))
-        root.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
-        return save
+        val h = kit.header(str(if (element != null) R.string.virtual_keyboard_menu_set_button_title else R.string.virtual_keyboard_menu_add_button_title),
+            str(if (element != null) R.string.virtual_keyboard_menu_save_button else R.string.vke_add), onBack)
+        subtitle = h.subtitle
+        root.addView(h.bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)))
+        return h.action!!
     }
 
     /** The button on a dark "stream", in the state being edited; holding it shows it pressed. */
@@ -384,7 +360,7 @@ class ButtonEditor(
             val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             parent.addView(box)
             stateViews.add(box to forPressed)
-            val row = rowLayout()
+            val row = kit.rowLayout()
             row.addView(ui.text(str(R.string.vke_color), 14f, ui.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             field.edit = compactEdit("#AARRGGBB", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
                 typeface = Typeface.MONOSPACE
@@ -629,191 +605,22 @@ class ButtonEditor(
         return VirtualKeyboardVkCode.VKCode.values().firstOrNull { it.code == code }?.let { it.keyName ?: it.name.removePrefix("VK_") } ?: "#$code"
     }
 
-    // ---------------------------------------------------------------- building blocks
+    // ---------------------------------------------------------------- building blocks (shared)
 
-    private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-
-    /** A rounded group of rows, with an optional grey title above it. */
-    private fun card(parent: LinearLayout, title: String?): LinearLayout {
-        if (title != null) {
-            parent.addView(ui.text(title, 12f, ui.textSecondary, bold = true), LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(dp(6), dp(14), 0, dp(6)) })
-        }
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.add_pc_panel_background)
-            setPadding(0, dp(2), 0, dp(2))
-        }
-        parent.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = if (title == null) dp(10) else 0 })
-        return card
-    }
-
-    private fun rowLayout() = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(46)
-        setPadding(dp(14), dp(4), dp(14), dp(4))
-    }
-
-    private fun divider(parent: LinearLayout) {
-        parent.addView(View(context).apply { setBackgroundColor(0xFF2C2C2E.toInt()) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(14) })
-    }
-
-    /** Label on the left, a value and "›" on the right; the whole row is the button. Returns the value view. */
-    private fun valueRow(parent: LinearLayout, label: String, value: String, danger: Boolean = false, onClick: () -> Unit): TextView {
-        val row = rowLayout().apply {
-            background = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), null, android.graphics.drawable.ColorDrawable(Color.WHITE))
-            isClickable = true
-            setOnClickListener { onClick() }
-        }
-        row.addView(ui.text(label, 14f, if (danger) ui.textDanger else ui.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val v = ui.text(value, 14f, ui.textSecondary).apply { maxLines = 1 }
-        row.addView(v)
-        if (!danger) row.addView(ui.text("›", 18f, ui.textSecondary).apply { setPadding(dp(8), 0, 0, dp(2)) })
-        parent.addView(row)
-        return v
-    }
-
-    /** Label on the left, a compact field on the right (filling the row when [wide]). */
-    private fun inlineField(parent: LinearLayout, label: String, hint: String, inputType: Int, wide: Boolean = false): EditText {
-        val row = rowLayout()
-        row.addView(ui.text(label, 14f, ui.textPrimary), LinearLayout.LayoutParams(
-            if (wide) ViewGroup.LayoutParams.WRAP_CONTENT else 0, ViewGroup.LayoutParams.WRAP_CONTENT, if (wide) 0f else 1f))
-        val edit = compactEdit(hint, inputType)
-        if (wide) edit.gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        row.addView(edit, if (wide) LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(14) } else LinearLayout.LayoutParams(dp(124), dp(34)))
-        parent.addView(row)
-        return edit
-    }
-
-    private fun compactEdit(hint: String, inputType: Int) = EditText(context).apply {
-        this.hint = hint
-        isSingleLine = true
-        this.inputType = inputType
-        setTextColor(ui.textPrimary)
-        setHintTextColor(ui.textSecondary)
-        textSize = 14f
-        gravity = Gravity.CENTER_VERTICAL or Gravity.END
-        setBackgroundResource(R.drawable.add_pc_input_background)
-        setPadding(dp(10), 0, dp(10), 0)
-    }
-
-    private fun switchRow(parent: LinearLayout, label: String, summary: String?): CompoundButton {
-        val row = rowLayout()
-        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        texts.addView(ui.text(label, 14f, ui.textPrimary))
-        if (summary != null) texts.addView(ui.text(summary, 11f, ui.textSecondary))
-        row.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(10) })
-        val sw = ui.newSwitch(false)
-        row.addView(sw)
-        row.setOnClickListener { sw.toggle() }
-        parent.addView(row)
-        return sw
-    }
-
-    /** "Label   value" over a slider. */
-    private fun sliderRow(parent: LinearLayout, label: String, max: Int, value: Int, format: (Int) -> String): SeekBar {
-        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(8), dp(14), dp(4)) }
-        val top = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        top.addView(ui.text(label, 14f, ui.textPrimary), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val shown = ui.text(format(value), 13f, ui.textSecondary)
-        top.addView(shown)
-        box.addView(top)
-        val seek = SeekBar(context).apply {
-            this.max = max
-            progress = value
-            progressTintList = ColorStateList.valueOf(Color.WHITE)
-            thumbTintList = ColorStateList.valueOf(Color.WHITE)
-            progressBackgroundTintList = ColorStateList.valueOf(0xFF48484A.toInt())
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { shown.text = format(p); refresh() }
-                override fun onStartTrackingTouch(s: SeekBar?) {}
-                override fun onStopTrackingTouch(s: SeekBar?) {}
-            })
-        }
-        box.addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)))
-        parent.addView(box)
-        return seek
-    }
-
-    private fun note(parent: LinearLayout, text: String) {
-        parent.addView(ui.text(text, 12f, ui.textSecondary).apply { setPadding(dp(14), dp(10), dp(14), dp(10)) })
-    }
-
-    private fun smallButton(row: LinearLayout, label: String, onClick: () -> Unit) {
-        row.addView(TextView(context).apply {
-            text = label
-            gravity = Gravity.CENTER
-            textSize = 13f
-            maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            setTextColor(ui.textPrimary)
-            setBackgroundResource(R.drawable.modern_dialog_secondary_button_background)
-            setPadding(dp(6), 0, dp(6), 0)
-            setOnClickListener { onClick() }
-        }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { if (row.childCount > 0) marginStart = dp(8) })
-    }
-
-    /** A pill row of options; the chosen one is white. */
-    private fun segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit): LinearLayout {
-        val bar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(0xFF1C1C1E.toInt()) }
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-        }
-        val items = options.map { label ->
-            TextView(context).apply {
-                text = label
-                gravity = Gravity.CENTER
-                textSize = 13f
-                maxLines = 1
-            }
-        }
-        fun mark(i: Int) = items.forEachIndexed { j, t -> segmentLook(t, i == j) }
-        items.forEachIndexed { i, t ->
-            t.setOnClickListener { mark(i); onSelect(i) }
-            bar.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        }
-        mark(selected)
-        return bar
-    }
-
-    private fun segmentLook(view: TextView, on: Boolean) {
-        view.background = if (on) GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xFF48484A.toInt()) } else null
-        view.setTextColor(if (on) Color.WHITE else 0xFFAEAEB2.toInt())
-        view.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-    }
-
-    /** Type chips: the chosen one white with dark text. */
-    private fun chipLook(view: TextView, on: Boolean) {
-        view.background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(if (on) Color.WHITE else 0xFF2C2C2E.toInt()) }
-        view.setTextColor(if (on) androidx.core.content.ContextCompat.getColor(context, R.color.menu_on_accent) else 0xFFE5E5EA.toInt())
-        view.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-    }
-
-    private fun watcher(onChange: () -> Unit) = object : TextWatcher {
-        override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        override fun afterTextChanged(s: Editable?) = onChange()
-    }
-
-    private companion object {
-        const val LEAVE_CONFIRM_WINDOW_MS = 3000L
-
-        /** What the user typed, slid and switched, to tell whether anything changed. */
-        fun snapshot(view: View): String {
-            val out = StringBuilder()
-            fun walk(v: View) {
-                when (v) {
-                    is EditText -> out.append(v.text).append('\u0001')
-                    is SeekBar -> out.append(v.progress).append('\u0001')
-                    is CompoundButton -> out.append(v.isChecked).append('\u0001')
-                }
-                if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-            walk(view)
-            return out.toString()
-        }
-    }
+    private fun column() = kit.column()
+    private fun card(parent: LinearLayout, title: String?) = kit.card(parent, title)
+    private fun divider(parent: LinearLayout) = kit.divider(parent)
+    private fun valueRow(parent: LinearLayout, label: String, value: String, danger: Boolean = false, onClick: () -> Unit) =
+        kit.valueRow(parent, label, value, danger, onClick)
+    private fun inlineField(parent: LinearLayout, label: String, hint: String, inputType: Int, wide: Boolean = false) =
+        kit.inlineField(parent, label, hint, inputType, wide)
+    private fun compactEdit(hint: String, inputType: Int) = kit.compactEdit(hint, inputType)
+    private fun switchRow(parent: LinearLayout, label: String, summary: String?) = kit.switchRow(parent, label, summary)
+    private fun sliderRow(parent: LinearLayout, label: String, max: Int, value: Int, format: (Int) -> String) =
+        kit.sliderRow(parent, label, max, value, format) { refresh() }
+    private fun note(parent: LinearLayout, text: String) { kit.note(parent, text) }
+    private fun smallButton(row: LinearLayout, label: String, onClick: () -> Unit) { kit.smallButton(row, label, onClick) }
+    private fun segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) = kit.segmented(options, selected, onSelect).view
+    private fun chipLook(view: TextView, on: Boolean) = kit.chipLook(view, on)
+    private fun watcher(onChange: () -> Unit) = kit.watcher(onChange)
 }
