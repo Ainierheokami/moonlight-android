@@ -40,6 +40,8 @@
 
 ## ⚡ Quick Start (Build)
 
+How the repositories fit together (this fork, the `moonlight-common-c` submodule, EasyTier, releases): [.docs/00-仓库与依赖关系.md](.docs/00-仓库与依赖关系.md) (Chinese).
+
 A fresh clone builds directly; nothing outside the repository is required except the Android SDK.
 
 ### Prerequisites

@@ -40,6 +40,8 @@
 
 ## ⚡ 快速开始（编译）
 
+各个仓库之间的关系（本仓库、`moonlight-common-c` 子模块、EasyTier、Releases）见 [.docs/00-仓库与依赖关系.md](.docs/00-仓库与依赖关系.md)。
+
 全新克隆即可直接编译，除了 Android SDK 之外不需要仓库以外的任何东西。
 
 ### 前置条件
