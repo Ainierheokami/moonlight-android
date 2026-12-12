@@ -4,7 +4,7 @@
 
 [![Android Platform](https://img.shields.io/badge/Platform-Android_5.0%2B-brightgreen.svg?style=flat-square)](https://developer.android.com)
 [![Gradle Build](https://img.shields.io/badge/Gradle-9.4.1-blue.svg?style=flat-square)](https://gradle.org)
-[![NDK Version](https://img.shields.io/badge/NDK-27.0-orange.svg?style=flat-square)](https://developer.android.com/ndk)
+[![NDK Version](https://img.shields.io/badge/NDK-28.2-orange.svg?style=flat-square)](https://developer.android.com/ndk)
 [![License](https://img.shields.io/badge/License-GPL_v3-red.svg?style=flat-square)](LICENSE.txt)
 
 > **✨ AinierHeokami 定制版**：基于官方 Moonlight Android 客户端深度重构与高级扩展的串流神器。专为极致玩家和高度定制需求打造，融入了精简性能监控、强力虚拟键盘宏与自定义映射、长按阻尼防误触微交互、以及系统级安全备份机制，给您带来丝滑、可深度定制的跨平台云端游戏体验。
@@ -38,36 +38,37 @@
 
 ---
 
-## 🏗 现代化构建指南 (Modern Build Guide)
+## ⚡ 快速开始（编译）
 
-本项目工程栈已彻底升级至现代化 Android 编译生态，支持极速、稳定的本地编译。
+全新克隆即可直接编译，除了 Android SDK 之外不需要仓库以外的任何东西。
 
 ### 前置条件
-1.  **JDK 17 / 21** 开发环境。
-2.  **Android SDK** 编译版本 (compileSdk) `35`。
-3.  **Android NDK** 版本 `27.0.12077973`。
+1.  **JDK 17 或更新版本**（Android Studio 自带的 JBR 即可）。
+2.  **Android SDK**，`compileSdk 36.1`。接受 SDK 许可后，Gradle（AGP 9.2）会在首次编译时自动安装 NDK `28.2.13676358` 和构建工具。
+3.  在 `local.properties` 里写 `sdk.dir`，或设置 `ANDROID_HOME`（用 Android Studio 打开会自动生成 `local.properties`）。
 
-### 快速构建步骤
-1.  **拉取子模块**：
+### 步骤
+1.  **连同子模块克隆**（`moonlight-common-c` 用的是本 fork 的版本，不是上游）：
     ```bash
-    git submodule update --init --recursive
+    git clone --recursive https://github.com/Ainierheokami/moonlight-android.git
+    cd moonlight-android
+    # 已有的克隆：git submodule sync --recursive && git submodule update --init --recursive
     ```
-2.  **配置环境**：
-    在根目录下创建 `local.properties` 文件，指定您的 SDK 与 NDK 路径：
-    ```properties
-    sdk.dir=/your/path/to/Android/Sdk
-    ndk.dir=/your/path/to/Android/Sdk/ndk/27.0.12077973
-    ```
-3.  **使用 Gradle 构建 APK**（非 Root 调试版）：
-    *   **Windows (PowerShell)**:
-        ```powershell
-        .\gradlew.bat assembleNonRootDebug
-        ```
-    *   **Linux / macOS**:
-        ```bash
-        ./gradlew assembleNonRootDebug
-        ```
-    构建完成的 APK 将输出至：`app/build/outputs/apk/nonRoot/debug/`
+2.  **下载 EasyTier 库**（可选，推荐）。`libheokami_easytier.so` 不在 git 里，这个脚本会下载与当前提交匹配的预编译版本：
+    *   Linux / macOS：`scripts/fetch-easytier.sh`
+    *   Windows：`powershell -ExecutionPolicy Bypass -File scripts\fetch-easytier.ps1`
+
+    不下载也能正常编译和串流，只是 EasyTier 组网不可用。想自己编译这个库，见 `native/easytier-bridge/build.sh`。
+3.  **编译**（非 Root 版）：
+    *   Linux / macOS：`./gradlew assembleNonRootDebug`（或 `assembleNonRootRelease`）
+    *   Windows：`.\gradlew.bat assembleNonRootDebug`
+
+    APK 输出在 `app/build/outputs/apk/nonRoot/<debug|release>/`。
+
+### Release 签名（可选）
+设置了下面四个环境变量时，Release 包用你的密钥签名，否则用 debug 密钥：
+`MOONLIGHT_RELEASE_STORE_FILE`、`MOONLIGHT_RELEASE_STORE_PASSWORD`、`MOONLIGHT_RELEASE_KEY_ALIAS`、`MOONLIGHT_RELEASE_KEY_PASSWORD`。
+每次编译请用同一把密钥，否则需要重新配对主机。
 
 ---
 

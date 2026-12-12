@@ -4,7 +4,7 @@
 
 [![Android Platform](https://img.shields.io/badge/Platform-Android_5.0%2B-brightgreen.svg?style=flat-square)](https://developer.android.com)
 [![Gradle Build](https://img.shields.io/badge/Gradle-9.4.1-blue.svg?style=flat-square)](https://gradle.org)
-[![NDK Version](https://img.shields.io/badge/NDK-27.0-orange.svg?style=flat-square)](https://developer.android.com/ndk)
+[![NDK Version](https://img.shields.io/badge/NDK-28.2-orange.svg?style=flat-square)](https://developer.android.com/ndk)
 [![License](https://img.shields.io/badge/License-GPL_v3-red.svg?style=flat-square)](LICENSE.txt)
 
 > **✨ AinierHeokami Premium Edition**: A deeply refactored and highly extended game streaming client built upon the official Moonlight Android codebase. Tailored for power users and enthusiasts, it integrates minimalist performance overlays, advanced OSK macros with custom keymapping, intuitive haptic hold-to-disconnect transitions, and robust system-level backup & recovery. Experience a butter-smooth, deeply customizable cloud gaming journey.
@@ -38,36 +38,37 @@
 
 ---
 
-## 🏗 Modern Build Guide
+## ⚡ Quick Start (Build)
 
-The project engineering stack has been fully modernized, supporting rapid and stable local compilation.
+A fresh clone builds directly; nothing outside the repository is required except the Android SDK.
 
 ### Prerequisites
-1.  **JDK 17 / 21** development environment.
-2.  **Android SDK** compilation version (compileSdk) `35`.
-3.  **Android NDK** version `27.0.12077973`.
+1.  **JDK 17 or newer** (Android Studio's bundled JBR works).
+2.  **Android SDK** with `compileSdk 36.1`. Gradle (AGP 9.2) installs NDK `28.2.13676358` and the build tools on first build once the SDK licenses are accepted.
+3.  `sdk.dir` in `local.properties`, or `ANDROID_HOME` set (Android Studio writes `local.properties` for you).
 
-### Quick Build Steps
-1.  **Pull Submodules**:
+### Steps
+1.  **Clone with submodules** (`moonlight-common-c` comes from this fork, not upstream):
     ```bash
-    git submodule update --init --recursive
+    git clone --recursive https://github.com/Ainierheokami/moonlight-android.git
+    cd moonlight-android
+    # existing clone: git submodule sync --recursive && git submodule update --init --recursive
     ```
-2.  **Configure Environment**:
-    Create a `local.properties` file in the root directory and specify your SDK and NDK paths:
-    ```properties
-    sdk.dir=/your/path/to/Android/Sdk
-    ndk.dir=/your/path/to/Android/Sdk/ndk/27.0.12077973
-    ```
-3.  **Assemble Debug APK** (Non-Root Variant):
-    *   **Windows (PowerShell)**:
-        ```powershell
-        .\gradlew.bat assembleNonRootDebug
-        ```
-    *   **Linux / macOS**:
-        ```bash
-        ./gradlew assembleNonRootDebug
-        ```
-    The compiled APK will be output to: `app/build/outputs/apk/nonRoot/debug/`
+2.  **Fetch the EasyTier library** (optional, recommended). `libheokami_easytier.so` is not in git; this downloads the prebuilt one that matches your commit:
+    *   Linux / macOS: `scripts/fetch-easytier.sh`
+    *   Windows: `powershell -ExecutionPolicy Bypass -File scripts\fetch-easytier.ps1`
+
+    Without it the app still builds and streams; only EasyTier networking is unavailable. To compile it yourself, see `native/easytier-bridge/build.sh`.
+3.  **Build** (non-root flavor):
+    *   Linux / macOS: `./gradlew assembleNonRootDebug` (or `assembleNonRootRelease`)
+    *   Windows: `.\gradlew.bat assembleNonRootDebug`
+
+    APKs are written to `app/build/outputs/apk/nonRoot/<debug|release>/`.
+
+### Release signing (optional)
+Release builds use your key when these environment variables are set, and the debug key otherwise:
+`MOONLIGHT_RELEASE_STORE_FILE`, `MOONLIGHT_RELEASE_STORE_PASSWORD`, `MOONLIGHT_RELEASE_KEY_ALIAS`, `MOONLIGHT_RELEASE_KEY_PASSWORD`.
+Keep the same key between builds, or hosts will need to be paired again.
 
 ---
 
