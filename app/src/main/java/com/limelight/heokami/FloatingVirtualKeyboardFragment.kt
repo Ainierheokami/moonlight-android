@@ -43,6 +43,7 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
 
     private lateinit var virtualKeyboard: VirtualKeyboard
     private val pressedButtons = mutableSetOf<Button>()
+    private val modifierPressCounts = mutableMapOf<Byte, Int>()
     private lateinit var prefs: SharedPreferences
     private var rootView: View? = null
     private var overlayHandle: OverlayContainer.DialogHandle? = null
@@ -339,13 +340,14 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
         // stream while holding Alt) must never lift it, and a parent such as the row ScrollView
         // must not steal the touch and cancel it.
         var keyPointerId = MotionEvent.INVALID_POINTER_ID
-        val slop = android.view.ViewConfiguration.get(button.context).scaledTouchSlop.toFloat()
         fun release() {
             keyPointerId = MotionEvent.INVALID_POINTER_ID
-            button.parent?.requestDisallowInterceptTouchEvent(false)
             if (button.isSelected) {
                 handleKeyPress(button, false)
                 button.isSelected = false
+                if (pressedButtons.isEmpty()) {
+                    button.parent?.requestDisallowInterceptTouchEvent(false)
+                }
             }
         }
         button.setOnTouchListener { _, event ->
@@ -359,16 +361,8 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val index = event.findPointerIndex(keyPointerId)
-                    if (index >= 0 && button.isSelected) {
-                        val x = event.getX(index)
-                        val y = event.getY(index)
-                        if (x < -slop || y < -slop || x > button.width + slop || y > button.height + slop) {
-                            release()
-                        } else if (!button.isPressed) {
-                            // Focus or window changes can clear the pressed drawable state.
-                            button.isPressed = true
-                        }
+                    if (event.findPointerIndex(keyPointerId) >= 0 && button.isSelected && !button.isPressed) {
+                        button.isPressed = true
                     }
                     true
                 }
@@ -466,12 +460,16 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
             com.limelight.heokami.touchtest.TouchTestLog.Category.KEY,
             "floating key ${button.text} ${if (isPressed) "DOWN" else "UP"}")
         if (isPressed) {
-            pressedButtons.add(button)
+            if (!pressedButtons.add(button)) {
+                return
+            }
             // 手动设置按下状态，让背景选择器的 state_pressed 生效
             button.isPressed = true
             pressButton(button, vkCode)
         } else {
-            pressedButtons.remove(button)
+            if (!pressedButtons.remove(button)) {
+                return
+            }
             // 手动恢复正常状态
             button.isPressed = false
             releaseButton(button, vkCode)
@@ -493,7 +491,7 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
             Log.d("FloatingKeyboard", "Modifier mask: 0x${modifierMask.toString(16).uppercase()}")
 
             if (modifierMask != 0.toByte()) {
-                // 这是修饰键，按下时设置修饰符
+                modifierPressCounts[modifierMask] = (modifierPressCounts[modifierMask] ?: 0) + 1
                 inputContext.modifier = (inputContext.modifier.toInt() or modifierMask.toInt()).toByte()
                 Log.d("FloatingKeyboard", "Modifier key pressed: ${button.text}, modifier: 0x${inputContext.modifier.toString(16).uppercase()}")
             } else {
@@ -520,8 +518,13 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
             val modifierMask = VirtualKeyboardVkCode.replaceSpecialKeys(vkCode.toShort())
 
             if (modifierMask != 0.toByte()) {
-                // 这是修饰键，释放时清除修饰符
-                inputContext.modifier = (inputContext.modifier.toInt() and modifierMask.toInt().inv()).toByte()
+                val remaining = (modifierPressCounts[modifierMask] ?: 1) - 1
+                if (remaining <= 0) {
+                    modifierPressCounts.remove(modifierMask)
+                    inputContext.modifier = (inputContext.modifier.toInt() and modifierMask.toInt().inv()).toByte()
+                } else {
+                    modifierPressCounts[modifierMask] = remaining
+                }
                 Log.d("FloatingKeyboard", "Modifier key released: ${button.text}, modifier: 0x${inputContext.modifier.toString(16).uppercase()}")
             } else {
                 // 这是普通键
@@ -546,6 +549,7 @@ class FloatingVirtualKeyboardFragment private constructor(private val game: Game
                 inputContext.modifier = 0.toByte()
                 Log.d("FloatingKeyboard", "All modifier keys released")
             }
+            modifierPressCounts.clear()
             
             // 重置所有按钮的按下状态
             pressedButtons.forEach { button ->
