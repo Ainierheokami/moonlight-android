@@ -172,6 +172,18 @@ object EasyTierHosts {
         return answered
     }
 
+    /**
+     * A stream through EasyTier ended with an error: log the network as it is at that moment (the
+     * route to the host, the connections under it, EasyTier's last events), which is what tells
+     * a tunnel problem from the phone's network or the host.
+     */
+    @JvmStatic
+    fun logTermination(address: String?, errorCode: Int) {
+        val binding = EasyTierStore.bindingForLoopback(address) ?: return
+        LimeLog.warning("EasyTier: stream to ${binding.virtualIp} ended with error $errorCode, route: " +
+            EasyTierRuntime.routeTo(binding.networkId, binding.virtualIp) + "\n" + EasyTierRuntime.describe())
+    }
+
     /** A network a wait started for a stream that then went another way: stop it again. */
     @JvmStatic
     fun releaseIfUnused(context: Context, address: String?) {

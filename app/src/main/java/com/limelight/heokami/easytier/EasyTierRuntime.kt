@@ -70,8 +70,16 @@ object EasyTierRuntime {
     private const val STATUS_MISSING_RESTART_MS = 12_000L
     /** Give a newly created native instance time to publish its first running snapshot. */
     private const val STATUS_START_GRACE_MS = 10_000L
-    /** Automatic restarts of one network at most this often. */
-    private const val RECOVERY_MIN_INTERVAL_MS = 60_000L
+    /**
+     * Automatic restarts of one network at most this often, counted from its last start of any
+     * kind. A restart cuts the host off for about a minute (it keeps sending to the old node), so
+     * a second one inside that minute only starts the wait over: a stream dropped once, its
+     * reconnect restarted the network, the next reconnect failed on the restart's after-effects
+     * and restarted it again, and so on.
+     */
+    private const val RECOVERY_MIN_INTERVAL_MS = 120_000L
+    /** The same for an instance that stopped or vanished: no after-effects to wait out. */
+    private const val DEAD_RESTART_MIN_INTERVAL_MS = 20_000L
     /** Retry a failed native start with a bounded exponential delay. */
     private const val FAILED_RETRY_INITIAL_MS = 5_000L
     private const val FAILED_RETRY_MAX_MS = 60_000L
@@ -128,6 +136,14 @@ object EasyTierRuntime {
         init(context)
         executor.execute {
             val current = states[networkId]
+            if (current != null && current.phase != Phase.FAILED) {
+                val since = sinceLastStartMs(networkId, current)
+                if (since < RECOVERY_MIN_INTERVAL_MS) {
+                    LimeLog.info("EasyTier: not restarting ${EasyTierStore.network(networkId)?.title} ($reason): " +
+                        "it started ${since / 1000}s ago, waiting for it instead")
+                    return@execute
+                }
+            }
             LimeLog.info("EasyTier: restarting ${EasyTierStore.network(networkId)?.title} ($reason)")
             lastRecovery[networkId] = android.os.SystemClock.elapsedRealtime()
             hostLostSince.remove(networkId)
@@ -519,6 +535,8 @@ object EasyTierRuntime {
             if (state.phase != Phase.RUNNING) continue
             val missingSince = statusMissingSince[id]
             val status = state.status
+            // The instance itself is gone: nothing to wait for, restart soon.
+            var dead = true
             val reason = when {
                 missingSince != null && now - missingSince >= STATUS_MISSING_RESTART_MS ->
                     "native status missing for ${(now - missingSince) / 1000}s"
@@ -527,6 +545,7 @@ object EasyTierRuntime {
                     "the instance stopped: ${status.errorMsg ?: "no reason given"}"
                 !status.running -> null
                 else -> {
+                    dead = false
                     val ip = watchedHosts[id]
                     if (ip == null) {
                         hostLostSince.remove(id)
@@ -546,13 +565,20 @@ object EasyTierRuntime {
                 }
             }
             if (reason == null) continue
-            if (now - (lastRecovery[id] ?: 0L) < RECOVERY_MIN_INTERVAL_MS) continue
+            if (sinceLastStartMs(id, state) < if (dead) DEAD_RESTART_MIN_INTERVAL_MS else RECOVERY_MIN_INTERVAL_MS) continue
             LimeLog.info("EasyTier: restarting ${EasyTierStore.network(id)?.title} ($reason)")
             lastRecovery[id] = now
             hostLostSince.remove(id)
             result += id
         }
         return result
+    }
+
+    /** Since the network last started: by the user, for a stream or by a recovery. */
+    private fun sinceLastStartMs(networkId: String, state: State): Long {
+        val sinceRecovery = lastRecovery[networkId]?.let { android.os.SystemClock.elapsedRealtime() - it } ?: Long.MAX_VALUE
+        val sinceStart = if (state.startedAtMs > 0) System.currentTimeMillis() - state.startedAtMs else Long.MAX_VALUE
+        return minOf(sinceRecovery, sinceStart)
     }
 
     /** Bytes per second since the last poll, per connection so a reconnect does not count as a jump. */

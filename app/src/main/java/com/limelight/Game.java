@@ -4509,6 +4509,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             return;
         }
 
+        com.limelight.heokami.easytier.EasyTierHosts.logTermination(easyTierStreamAddress, errorCode);
+
         if (isAutomaticReconnectEligibleTermination(errorCode) &&
                 requestAutomaticReconnect("connection terminated (error " + errorCode + ")")) {
             return;
