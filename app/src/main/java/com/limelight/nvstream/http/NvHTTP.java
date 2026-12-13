@@ -10,6 +10,7 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.Socket;
 import java.security.KeyManagementException;
@@ -437,6 +438,9 @@ public class NvHTTP {
     // The initial pair query does require outside action (user entering a PIN) but subsequent pairing
     // queries do not.
     private ResponseBody openHttpConnection(OkHttpClient client, HttpUrl baseUrl, String path, String query) throws IOException {
+        if (requestsCancelled) {
+            throw new IOException("Canceled");
+        }
         HttpUrl completeUrl = getCompleteUrl(baseUrl, path, query);
         Request request = new Request.Builder().url(completeUrl).get().build();
         Response response = performAndroidTlsHack(client).newCall(request).execute();
@@ -1406,6 +1410,96 @@ public class NvHTTP {
 
     public void unpair() throws IOException {
         openHttpConnectionToString(httpClientLongConnectTimeout, baseUrlHttp, "unpair");
+    }
+
+    /**
+     * Withdraws this client's pairing request from the host, so pairing again right away is not
+     * refused while the host still waits for the PIN of the abandoned one. Sunshine drops a
+     * pairing session on any step out of order: a challenge before the PIN is one. Errors are
+     * the caller's to ignore.
+     */
+    public void abandonPairing() throws IOException {
+        openHttpConnectionToString(httpClientShortConnectTimeout, baseUrlHttp, "pair",
+                "devicename=roth&updateState=1&clientchallenge=00");
+    }
+
+    private volatile boolean requestsCancelled;
+    private volatile Socket certProbeSocket;
+
+    /**
+     * Aborts every request in flight on this instance, the PIN wait of a pairing among them, and
+     * fails the ones made afterwards: the thread blocked in it returns at once with an IOException.
+     */
+    public void cancelRequests() {
+        requestsCancelled = true;
+        // Every client here is derived from this one and shares its dispatcher.
+        httpClientLongConnectTimeout.dispatcher().cancelAll();
+        Socket probe = certProbeSocket;
+        if (probe != null) {
+            try {
+                probe.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    boolean isCancelled() {
+        return requestsCancelled;
+    }
+
+    /**
+     * The certificate the host presents on its HTTPS port. Pairing uses it when the answer to
+     * getservercert, which carries the same certificate, got lost on the way. It is not trusted
+     * for that: the rest of the pairing proves the host has its key and knows the PIN, and fails
+     * against any other certificate.
+     */
+    X509Certificate fetchServerCertificate() throws IOException {
+        if (requestsCancelled) {
+            throw new IOException("Canceled");
+        }
+        final X509Certificate[] presented = new X509Certificate[1];
+        X509TrustManager recorder = new X509TrustManager() {
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+            public void checkClientTrusted(X509Certificate[] certs, String authType) throws CertificateException {
+                throw new CertificateException("Not a server");
+            }
+            public void checkServerTrusted(X509Certificate[] certs, String authType) {
+                if (certs != null && certs.length > 0) {
+                    presented[0] = certs[0];
+                }
+            }
+        };
+        HttpUrl https = getHttpsUrl(true);
+        SSLSocketFactory factory;
+        try {
+            SSLContext sc = SSLContext.getInstance("TLS");
+            sc.init(new KeyManager[] { keyManager }, new TrustManager[] { recorder }, new SecureRandom());
+            factory = sc.getSocketFactory();
+        } catch (NoSuchAlgorithmException | KeyManagementException e) {
+            throw new IOException(e);
+        }
+        try (Socket raw = new Socket(Proxy.NO_PROXY)) {
+            certProbeSocket = raw;
+            if (requestsCancelled) {
+                throw new IOException("Canceled");
+            }
+            raw.connect(new InetSocketAddress(https.host(), https.port()), LONG_CONNECTION_TIMEOUT);
+            raw.setSoTimeout(READ_TIMEOUT);
+            try (SSLSocket tls = (SSLSocket) factory.createSocket(raw, https.host(), https.port(), true)) {
+                tls.startHandshake();
+            } catch (IOException e) {
+                // A host may end the handshake over our client certificate, which it sees after
+                // sending its own.
+                if (presented[0] == null) {
+                    throw e;
+                }
+            }
+        } finally {
+            certProbeSocket = null;
+        }
+        return presented[0];
     }
     
     public InputStream getBoxArt(NvApp app) throws IOException {

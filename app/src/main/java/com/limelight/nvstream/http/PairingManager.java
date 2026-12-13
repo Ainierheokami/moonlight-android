@@ -24,6 +24,7 @@ public class PairingManager {
     private byte[] pemCertBytes;
 
     private X509Certificate serverCert;
+    private volatile boolean certVerified;
     
     public enum PairState {
         NOT_PAIRED,
@@ -178,11 +179,33 @@ public class PairingManager {
                 r.nextInt(10), r.nextInt(10));
     }
 
+    /**
+     * Ends a failed pairing on the host. GFE has /unpair; Sunshine answers it with 404, which must
+     * not hide why the pairing failed (a wrong PIN turned into "server not found").
+     */
+    private void unpairQuietly() {
+        try {
+            http.unpair();
+        } catch (IOException e) {
+            LimeLog.info("Pairing: unpair after a failed pairing: " + e.getMessage());
+        }
+    }
+
     public X509Certificate getPairedCert() {
         return serverCert;
     }
+
+    /**
+     * The host's certificate once the host has proven it holds its key and knows the PIN, before
+     * the last steps of the pairing: null until then. Only this one may be trusted when those last
+     * steps fail on the way and the host is asked whether the pairing went through.
+     */
+    public X509Certificate getVerifiedCert() {
+        return certVerified ? serverCert : null;
+    }
     
     public PairState pair(String serverInfo, String pin) throws IOException, XmlPullParserException {
+        certVerified = false;
         PairingHashAlgorithm hashAlgo;
 
         int serverMajorVersion = http.getServerMajorVersion(serverInfo);
@@ -204,20 +227,44 @@ public class PairingManager {
         
         // Send the salt and get the server cert. This doesn't have a read timeout
         // because the user must enter the PIN before the server responds
-        String getCert = http.executePairingCommand("phrase=getservercert&salt="+
-                bytesToHex(salt)+"&clientcert="+bytesToHex(pemCertBytes),
-                false);
-        if (!NvHTTP.getXmlString(getCert, "paired", true).equals("1")) {
-            return PairState.FAILED;
-        }
+        IOException lostAnswer = null;
+        try {
+            String getCert = http.executePairingCommand("phrase=getservercert&salt="+
+                    bytesToHex(salt)+"&clientcert="+bytesToHex(pemCertBytes),
+                    false);
+            if (!NvHTTP.getXmlString(getCert, "paired", true).equals("1")) {
+                return PairState.FAILED;
+            }
 
-        // Save this cert for retrieval later
-        serverCert = extractPlainCert(getCert);
-        if (serverCert == null) {
-            // Attempting to pair while another device is pairing will cause GFE
-            // to give an empty cert in the response.
-            http.unpair();
-            return PairState.ALREADY_IN_PROGRESS;
+            // Save this cert for retrieval later
+            serverCert = extractPlainCert(getCert);
+            if (serverCert == null) {
+                // Attempting to pair while another device is pairing will cause GFE
+                // to give an empty cert in the response.
+                unpairQuietly();
+                return PairState.ALREADY_IN_PROGRESS;
+            }
+        } catch (HostHttpResponseException | FileNotFoundException e) {
+            throw e;
+        } catch (IOException e) {
+            // Some hosts (Foundation Sunshine's PIN page among them) take the PIN and then drop
+            // the connection this request waited on instead of answering it. The host's pairing
+            // session has moved on regardless, so carry on with the certificate it presents over
+            // HTTPS. If the PIN was never entered, the next step fails and we report this error.
+            if (http.isCancelled()) {
+                throw e;
+            }
+            LimeLog.warning("Pairing: the answer to getservercert was lost (" + e.getMessage() + "), reading the certificate over HTTPS");
+            try {
+                serverCert = http.fetchServerCertificate();
+            } catch (IOException certError) {
+                LimeLog.warning("Pairing: cannot read the host certificate: " + certError.getMessage());
+                throw e;
+            }
+            if (serverCert == null) {
+                throw e;
+            }
+            lostAnswer = e;
         }
 
         // Require this cert for TLS to this host
@@ -228,9 +275,22 @@ public class PairingManager {
         byte[] encryptedChallenge = encryptAes(randomChallenge, aesKey);
         
         // Send the encrypted challenge to the server
-        String challengeResp = http.executePairingCommand("clientchallenge="+bytesToHex(encryptedChallenge), true);
+        String challengeResp;
+        try {
+            challengeResp = http.executePairingCommand("clientchallenge="+bytesToHex(encryptedChallenge), true);
+            if (lostAnswer != null && !NvHTTP.getXmlString(challengeResp, "paired", true).equals("1")) {
+                throw lostAnswer;
+            }
+        } catch (HostHttpResponseException e) {
+            // The host has no session waiting for a challenge: the PIN wait ended without a PIN
+            // (it timed out or was cancelled), which is what the lost answer would have said.
+            if (lostAnswer != null) {
+                throw lostAnswer;
+            }
+            throw e;
+        }
         if (!NvHTTP.getXmlString(challengeResp, "paired", true).equals("1")) {
-            http.unpair();
+            unpairQuietly();
             return PairState.FAILED;
         }
         
@@ -247,7 +307,7 @@ public class PairingManager {
         byte[] challengeRespEncrypted = encryptAes(challengeRespHash, aesKey);
         String secretResp = http.executePairingCommand("serverchallengeresp="+bytesToHex(challengeRespEncrypted), true);
         if (!NvHTTP.getXmlString(secretResp, "paired", true).equals("1")) {
-            http.unpair();
+            unpairQuietly();
             return PairState.FAILED;
         }
         
@@ -259,7 +319,7 @@ public class PairingManager {
         // Ensure the authenticity of the data
         if (!verifySignature(serverSecret, serverSignature, serverCert)) {
             // Cancel the pairing process
-            http.unpair();
+            unpairQuietly();
             
             // Looks like a MITM
             return PairState.FAILED;
@@ -269,24 +329,27 @@ public class PairingManager {
         byte[] serverChallengeRespHash = hashAlgo.hashData(concatBytes(concatBytes(randomChallenge, serverCert.getSignature()), serverSecret));
         if (!Arrays.equals(serverChallengeRespHash, serverResponse)) {
             // Cancel the pairing process
-            http.unpair();
+            unpairQuietly();
             
             // Probably got the wrong PIN
             return PairState.PIN_WRONG;
         }
+
+        // The host has proven it holds this certificate's key and knows the PIN
+        certVerified = true;
         
         // Send the server our signed secret
         byte[] clientPairingSecret = concatBytes(clientSecret, signData(clientSecret, pk));
         String clientSecretResp = http.executePairingCommand("clientpairingsecret="+bytesToHex(clientPairingSecret), true);
         if (!NvHTTP.getXmlString(clientSecretResp, "paired", true).equals("1")) {
-            http.unpair();
+            unpairQuietly();
             return PairState.FAILED;
         }
         
         // Do the initial challenge (seems necessary for us to show as paired)
         String pairChallenge = http.executePairingChallenge();
         if (!NvHTTP.getXmlString(pairChallenge, "paired", true).equals("1")) {
-            http.unpair();
+            unpairQuietly();
             return PairState.FAILED;
         }
 

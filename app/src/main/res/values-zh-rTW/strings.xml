@@ -509,6 +509,10 @@
     <string name="pairing_err_server_response">伺服器回應錯誤</string>
     <string name="pairing_err_network">網路錯誤: %1$s</string>
     <string name="pairing_err_unknown">未知錯誤: %1$s</string>
+    <string name="pairing_err_pin_timeout">主機上一直沒有輸入 PIN，配對請求已過期，請重新配對</string>
+    <string name="pairing_err_pending_exists">主機上還有一個等待輸入 PIN 的配對請求：請在主機的配對頁面拒絕它或直接輸入 PIN，也可以等 5 分鐘後重試</string>
+    <string name="pairing_err_rate_limited">配對嘗試過於頻繁，請稍後再試</string>
+    <string name="pairing_err_rejected">主機拒絕了這次配對</string>
     <string name="portal_settings_title">畫面映射設定 - %1$s</string>
     <string name="portal_set_fps_limit">設定幀率上限</string>
     <string name="portal_set_scale">設定縮放比例</string>

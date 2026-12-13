@@ -864,6 +864,10 @@
     <string name="pairing_err_server_response">服务器响应错误</string>
     <string name="pairing_err_network">网络错误: %1$s</string>
     <string name="pairing_err_unknown">未知错误: %1$s</string>
+    <string name="pairing_err_pin_timeout">主机上一直没有输入 PIN，配对请求已过期，请重新配对</string>
+    <string name="pairing_err_pending_exists">主机上还有一个等待输入 PIN 的配对请求：请在主机的配对页面拒绝它或直接输入 PIN，也可以等 5 分钟后重试</string>
+    <string name="pairing_err_rate_limited">配对尝试过于频繁，请稍后再试</string>
+    <string name="pairing_err_rejected">主机拒绝了这次配对</string>
     <string name="portal_settings_title">画面映射设置 - %1$s</string>
     <string name="portal_set_fps_limit">设置帧率限制</string>
     <string name="portal_set_scale">设置缩放比例</string>

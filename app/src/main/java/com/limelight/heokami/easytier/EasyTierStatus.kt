@@ -62,12 +62,9 @@ data class EasyTierStatus(
     fun connsTo(peerId: Long): List<EasyTierConn> =
         conns.filter { it.peerId == peerId && !it.closed }.sortedBy { it.latencyUs }
 
-    /**
-     * Whether this phone sends to [peer] directly: its next hop is the peer, or the peer is a
-     * direct neighbour with an open connection. [latencyFirst] is the network's routing setting.
-     */
+    /** Whether the selected route's first hop is [peer]. [latencyFirst] is the routing setting. */
     fun sendsDirect(peer: EasyTierPeer, latencyFirst: Boolean): Boolean =
-        nextHopTo(peer, latencyFirst) == peer.peerId || (peer.direct && connsTo(peer.peerId).isNotEmpty())
+        nextHopTo(peer, latencyFirst) == peer.peerId
 
     /** The node this phone sends to first on the way to [peer], as EasyTier routes with [latencyFirst]. */
     fun nextHopTo(peer: EasyTierPeer, latencyFirst: Boolean): Long =

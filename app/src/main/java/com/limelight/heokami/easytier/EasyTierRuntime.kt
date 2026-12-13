@@ -58,8 +58,23 @@ object EasyTierRuntime {
      * answers don't. EasyTier rebuilds lost connections on its own, keeping the node.
      */
     private const val HOST_LOST_RESTART_MS = 90_000L
+    /**
+     * The host is still in the routes but this phone has no open connection to the first hop:
+     * EasyTier normally reconnects within seconds, so this long without one means the old
+     * sockets are stuck (often after Wi-Fi and mobile data swapped). Shorter than
+     * [HOST_LOST_RESTART_MS], since nothing gets through meanwhile, but long enough not to cut
+     * across EasyTier's own reconnect.
+     */
+    private const val HOST_CONNECTION_LOST_RESTART_MS = 30_000L
+    /** runningInfo() returning null usually means the native instance disappeared. */
+    private const val STATUS_MISSING_RESTART_MS = 12_000L
+    /** Give a newly created native instance time to publish its first running snapshot. */
+    private const val STATUS_START_GRACE_MS = 10_000L
     /** Automatic restarts of one network at most this often. */
     private const val RECOVERY_MIN_INTERVAL_MS = 60_000L
+    /** Retry a failed native start with a bounded exponential delay. */
+    private const val FAILED_RETRY_INITIAL_MS = 5_000L
+    private const val FAILED_RETRY_MAX_MS = 60_000L
     /** The phone's network settles (Wi-Fi back after the screen was off, a switch to mobile data). */
     private const val NETWORK_CHANGE_DELAY_MS = 2_000L
 
@@ -77,7 +92,10 @@ object EasyTierRuntime {
     // missing, and when each network was last restarted for recovery.
     private val watchedHosts = HashMap<String, String>()
     private val hostLostSince = HashMap<String, Long>()
+    private val statusMissingSince = HashMap<String, Long>()
     private val lastRecovery = HashMap<String, Long>()
+    private val failedAttempts = HashMap<String, Int>()
+    private val failedRetryAt = HashMap<String, Long>()
     private var defaultNetwork: Network? = null
     private var networkChangeTask: ScheduledFuture<*>? = null
     private lateinit var appContext: Context
@@ -113,6 +131,9 @@ object EasyTierRuntime {
             LimeLog.info("EasyTier: restarting ${EasyTierStore.network(networkId)?.title} ($reason)")
             lastRecovery[networkId] = android.os.SystemClock.elapsedRealtime()
             hostLostSince.remove(networkId)
+            statusMissingSince.remove(networkId)
+            failedAttempts.remove(networkId)
+            failedRetryAt.remove(networkId)
             launch(networkId, current?.onDemand ?: true)
         }
     }
@@ -140,6 +161,9 @@ object EasyTierRuntime {
                             LimeLog.info("EasyTier: phone network changed, starting ${EasyTierStore.network(id)?.title} again")
                             lastRecovery[id] = android.os.SystemClock.elapsedRealtime()
                             hostLostSince.remove(id)
+                            statusMissingSince.remove(id)
+                            failedAttempts.remove(id)
+                            failedRetryAt.remove(id)
                             launch(id, state.onDemand)
                         }
                         LimeLog.info("EasyTier: phone network changed")
@@ -278,6 +302,11 @@ object EasyTierRuntime {
             pendingStops.values.forEach { it.cancel(false) }
             pendingStops.clear()
             counters.clear()
+            statusMissingSince.clear()
+            failedAttempts.clear()
+            failedRetryAt.clear()
+            hostLostSince.clear()
+            lastRecovery.clear()
             states = emptyMap()
             afterChange()
         }
@@ -352,12 +381,23 @@ object EasyTierRuntime {
         val toml = EasyTierToml.build(network, EasyTierStore.bindingsFor(networkId), hostname())
         try {
             EasyTierNative.start(toml)
+            statusMissingSince.remove(networkId)
+            failedAttempts.remove(networkId)
+            failedRetryAt.remove(networkId)
             update(networkId, State(Phase.RUNNING, onDemand = onDemand, startedAtMs = System.currentTimeMillis()))
             LimeLog.info("EasyTier: started ${network.title}")
             ensurePolling()
         } catch (e: Exception) {
+            val attempt = (failedAttempts[networkId] ?: 0) + 1
+            failedAttempts[networkId] = attempt
+            val multiplier = 1L shl (attempt - 1).coerceAtMost(4)
+            failedRetryAt[networkId] = android.os.SystemClock.elapsedRealtime() +
+                (FAILED_RETRY_INITIAL_MS * multiplier).coerceAtMost(FAILED_RETRY_MAX_MS)
             LimeLog.warning("EasyTier: start of ${network.title} failed: ${e.message}")
             update(networkId, State(Phase.FAILED, error = e.message ?: e.toString(), onDemand = onDemand))
+            // Keep the scheduler alive so transient native/network failures retry without another
+            // user action. Config errors back off to one attempt per minute at most.
+            ensurePolling()
         }
     }
 
@@ -372,6 +412,10 @@ object EasyTierRuntime {
         }
         counters.remove(networkId)
         hostLostSince.remove(networkId)
+        statusMissingSince.remove(networkId)
+        failedAttempts.remove(networkId)
+        failedRetryAt.remove(networkId)
+        lastRecovery.remove(networkId)
         if (states.containsKey(networkId)) {
             states = states - networkId
             afterChange()
@@ -428,7 +472,18 @@ object EasyTierRuntime {
             } catch (e: Exception) {
                 LimeLog.warning("EasyTier: status of ${network.title}: ${e.message}")
                 null
-            } ?: continue
+            }
+            if (status == null) {
+                // A new instance publishes its first snapshot a moment after it starts.
+                if (System.currentTimeMillis() - state.startedAtMs < STATUS_START_GRACE_MS) continue
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (statusMissingSince[id] == null) {
+                    statusMissingSince[id] = now
+                    LimeLog.warning("EasyTier: status of ${network.title} is unavailable")
+                }
+                continue
+            }
+            statusMissingSince.remove(id)
             val traffic = traffic(id, status)
             if (status.withoutCounters() != state.status?.withoutCounters() || status.errorMsg != state.error) {
                 changed = true
@@ -447,26 +502,50 @@ object EasyTierRuntime {
         }
     }
 
-    /** Networks to restart: their instance stopped, or a streamed host has been missing too long. */
+    /** Networks to restart: failed/stale instances, or a streamed host with no usable path. */
     private fun needsRecovery(): List<String> {
         val now = android.os.SystemClock.elapsedRealtime()
         val result = ArrayList<String>()
         for ((id, state) in states) {
+            if (state.phase == Phase.FAILED) {
+                if (!EasyTierNative.isAvailable) continue
+                if (now >= (failedRetryAt[id] ?: now)) {
+                    LimeLog.info("EasyTier: retrying ${EasyTierStore.network(id)?.title} after start failure")
+                    failedRetryAt[id] = now + FAILED_RETRY_MAX_MS
+                    result += id
+                }
+                continue
+            }
             if (state.phase != Phase.RUNNING) continue
-            val status = state.status ?: continue
+            val missingSince = statusMissingSince[id]
+            val status = state.status
             val reason = when {
-                !status.running -> "the instance stopped: ${status.errorMsg ?: "no reason given"}"
+                missingSince != null && now - missingSince >= STATUS_MISSING_RESTART_MS ->
+                    "native status missing for ${(now - missingSince) / 1000}s"
+                status == null -> null
+                !status.running && System.currentTimeMillis() - state.startedAtMs >= STATUS_START_GRACE_MS ->
+                    "the instance stopped: ${status.errorMsg ?: "no reason given"}"
+                !status.running -> null
                 else -> {
                     val ip = watchedHosts[id]
-                    if (ip == null || status.peerWithIp(ip) != null) {
+                    if (ip == null) {
+                        hostLostSince.remove(id)
+                        null
+                    } else if (hostReachable(id, ip)) {
                         hostLostSince.remove(id)
                         null
                     } else {
+                        val peerStillInRoutes = status.peerWithIp(ip) != null
                         val since = hostLostSince.getOrPut(id) { now }
-                        if (now - since >= HOST_LOST_RESTART_MS) "$ip missing for ${(now - since) / 1000}s" else null
+                        val timeout = if (peerStillInRoutes) HOST_CONNECTION_LOST_RESTART_MS else HOST_LOST_RESTART_MS
+                        if (now - since >= timeout) {
+                            if (peerStillInRoutes) "$ip route has no open transport for ${(now - since) / 1000}s"
+                            else "$ip missing for ${(now - since) / 1000}s"
+                        } else null
                     }
                 }
-            } ?: continue
+            }
+            if (reason == null) continue
             if (now - (lastRecovery[id] ?: 0L) < RECOVERY_MIN_INTERVAL_MS) continue
             LimeLog.info("EasyTier: restarting ${EasyTierStore.network(id)?.title} ($reason)")
             lastRecovery[id] = now

@@ -161,6 +161,10 @@
     <string name="pairing_err_server_response">Server response error</string>
     <string name="pairing_err_network">Network error: %1$s</string>
     <string name="pairing_err_unknown">Unknown error: %1$s</string>
+    <string name="pairing_err_pin_timeout">No PIN was entered on the host and the pairing request expired. Please pair again</string>
+    <string name="pairing_err_pending_exists">The host still has a pairing request waiting for a PIN: reject it or enter the PIN on the host\'s pairing page, or try again in 5 minutes</string>
+    <string name="pairing_err_rate_limited">Too many pairing attempts. Please try again later</string>
+    <string name="pairing_err_rejected">The host rejected this pairing</string>
     <string name="portal_settings_title">Portal settings - %1$s</string>
     <string name="portal_set_fps_limit">Set frame rate limit</string>
     <string name="portal_set_scale">Set scale</string>
