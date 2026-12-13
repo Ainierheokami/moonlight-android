@@ -27,9 +27,8 @@ class EasyTierNetworksActivity : Activity() {
         super.onCreate(savedInstanceState)
         EasyTierRuntime.init(this)
         ui = EasyTierUi(this)
-        page = ui.page(getString(R.string.easytier_title), getString(R.string.easytier_subtitle), getString(R.string.easytier_new_network)) {
-            openNetwork(null)
-        }
+        page = ui.page(getString(R.string.easytier_title), getString(R.string.easytier_subtitle), getString(R.string.easytier_new_network),
+            onAction = { openNetwork(null) })
         setContentView(page.root)
     }
 
