@@ -19,7 +19,7 @@ JNI_LIBS="$HERE/../../app/src/main/jniLibs"
 TOOLCHAIN=1.95
 EASYTIER_REPO=https://github.com/Ainierheokami/EasyTier.git
 EASYTIER_BRANCH=heokami/v2.6.4
-EASYTIER_COMMIT=3f4e937b782dad360fb14bb47f1a607b0861160e
+EASYTIER_COMMIT=97b77d12ceeb05e776100e41d609bfe9bef6fe4d
 ABIS=("$@")
 [ ${#ABIS[@]} -gt 0 ] || ABIS=(arm64-v8a)
 

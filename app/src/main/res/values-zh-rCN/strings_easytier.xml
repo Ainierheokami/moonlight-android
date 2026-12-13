@@ -64,7 +64,7 @@
     <string name="easytier_latency_first">延迟优先</string>
     <string name="easytier_latency_first_summary">本机发出的数据走延迟最低的路径，而不是跳数最少的（EasyTier 的 latency_first）。主机发回的视频仍由主机自己选路。串流时直连被视频占满、延迟升高，可能被中继比下去</string>
     <string name="easytier_relay_slow_direct">主机回程也按延迟</string>
-    <string name="easytier_relay_slow_direct_summary">直连明显比中继慢（慢一倍且多 50 ms，持续 10 秒）时断开它，并在 5～30 分钟内拒绝和该节点直连，让主机发回的视频也走中继。需要开启延迟优先和允许中继</string>
+    <string name="easytier_relay_slow_direct_summary">直连稳定下来后仍明显比中继慢（慢一倍且多 50 ms，持续 20 秒）时断开它，并在 5～30 分钟内拒绝和该节点直连，让主机发回的视频也走中继。正在串流的直连不会被断开。需要开启延迟优先和允许中继</string>
     <string name="easytier_relay_only">仅中继</string>
     <string name="easytier_relay_only_summary">不建立直连，所有数据经服务器转发。适合直连总是很差的网络，会占用服务器带宽</string>
     <string name="easytier_node_direct_vs_relay">直连 · %1$d ms（中继 %2$d ms）</string>
