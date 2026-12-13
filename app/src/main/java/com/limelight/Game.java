@@ -276,6 +276,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private boolean waitingForAllModifiersUp = false;
     private int specialKeyCode = KeyEvent.KEYCODE_UNKNOWN;
     private StreamView streamView;
+    // The text field the phone's keyboard types into (see HostTextInputConnection).
+    private com.limelight.heokami.input.HostTextInputView keyboardInputView;
     private GameGridLines gameGridLines;
     private long lastAbsTouchUpTime = 0;
     private long lastAbsTouchDownTime = 0;
@@ -612,6 +614,26 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         streamView.setOnGenericMotionListener(this);
         streamView.setOnKeyListener(this);
         streamView.setInputCallbacks(this);
+
+        keyboardInputView = new com.limelight.heokami.input.HostTextInputView(this, new com.limelight.heokami.input.HostTextSink() {
+            @Override
+            public void typeText(String text) {
+                typeTextOnHost(text);
+            }
+
+            @Override
+            public void backspace(int count) {
+                for (int i = 0; i < count; i++) {
+                    pressHostKey((short) 0x8008);
+                }
+            }
+
+            @Override
+            public void enter() {
+                pressHostKey((short) 0x800D);
+            }
+        });
+        ((ViewGroup) findViewById(android.R.id.content)).addView(keyboardInputView, new ViewGroup.LayoutParams(1, 1));
 
         // 2024-11-20 14:37:38 添加全屏居中
         FrameLayout.LayoutParams streamParams = (FrameLayout.LayoutParams) streamView.getLayoutParams();
@@ -2446,8 +2468,37 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Hack: allows use keyboard by dpad or controller
         streamView.clearFocus();
 
+        // The keyboard types into a text field of ours, which sends the host only final text.
+        if (keyboardInputView != null) {
+            keyboardInputView.toggle();
+            return;
+        }
         InputMethodManager inputManager = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         inputManager.toggleSoftInput(0, 0);
+    }
+
+    /** Text from the phone's keyboard: "\n" is Enter. */
+    private void typeTextOnHost(String text) {
+        if (conn == null) {
+            return;
+        }
+        String[] lines = text.split("\n", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (i > 0) {
+                pressHostKey((short) 0x800D);
+            }
+            if (!lines[i].isEmpty()) {
+                conn.sendUtf8Text(lines[i]);
+            }
+        }
+    }
+
+    private void pressHostKey(short keyCode) {
+        if (conn == null) {
+            return;
+        }
+        conn.sendKeyboardInput(keyCode, KeyboardPacket.KEY_DOWN, (byte) 0, (byte) 0);
+        conn.sendKeyboardInput(keyCode, KeyboardPacket.KEY_UP, (byte) 0, (byte) 0);
     }
 
     private byte getLiTouchTypeFromEvent(MotionEvent event) {
