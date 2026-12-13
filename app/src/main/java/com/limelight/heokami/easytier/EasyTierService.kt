@@ -58,7 +58,11 @@ class EasyTierService : Service() {
         val names = intent?.getStringArrayListExtra(EXTRA_NAMES).orEmpty()
         val notification = buildNotification(names)
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                // Not dataSync: Android 15 allows that type 6 hours a day, then kills the app (and
+                // the stream with it) when the service is still up.
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
@@ -67,6 +71,22 @@ class EasyTierService : Service() {
             LimeLog.warning("EasyTier: startForeground failed: ${e.message}")
         }
         return START_NOT_STICKY
+    }
+
+    /**
+     * The system ended a time-limited foreground service type. Leave the foreground now instead of
+     * being killed for it; the networks keep running while Moonlight is open.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        LimeLog.warning("EasyTier: foreground service timed out (type $fgsType), leaving the foreground")
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+        stopSelf()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onTimeout(startId: Int) {
+        onTimeout(startId, 0)
     }
 
     private fun buildNotification(names: List<String>): Notification {
