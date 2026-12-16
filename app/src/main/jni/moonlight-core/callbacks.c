@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
 #include <Limelight.h>
@@ -42,6 +43,19 @@ static jmethodID BridgeClClipboardDataMethod;
 static jmethodID BridgeClDs5OutputMethod;
 static jbyteArray DecodedFrameBuffer;
 static jshortArray DecodedAudioBuffer;
+
+// Keep draining the transport in the background, without copying frames into Java or decoding Opus.
+static atomic_bool PauseVideo;
+static atomic_bool PauseAudio;
+static bool VideoSkipped; // Video callback thread only
+static bool AudioSkipped; // Audio callback thread only
+
+JNIEXPORT void JNICALL
+Java_com_limelight_nvstream_jni_MoonBridge_setDecodePaused(JNIEnv* env, jclass clazz,
+                                                          jboolean video, jboolean audio) {
+    atomic_store(&PauseVideo, video);
+    atomic_store(&PauseAudio, audio);
+}
 
 void DetachThread(void* context) {
     (*JVM)->DetachCurrentThread(JVM);
@@ -148,6 +162,17 @@ void BridgeDrCleanup(void) {
 }
 
 int BridgeDrSubmitDecodeUnit(PDECODE_UNIT decodeUnit) {
+    // Gate a whole frame, including its parameter sets. A P-frame after a gap has invalid references.
+    if (atomic_load(&PauseVideo)) {
+        VideoSkipped = true;
+        return DR_OK;
+    }
+    if (VideoSkipped) {
+        VideoSkipped = false;
+        if (decodeUnit->frameType != FRAME_TYPE_IDR) {
+            return DR_NEED_IDR;
+        }
+    }
     JNIEnv* env = GetThreadEnv();
     int ret;
 
@@ -256,6 +281,14 @@ void BridgeArCleanup() {
 }
 
 void BridgeArDecodeAndPlaySample(char* sampleData, int sampleLength) {
+    if (atomic_load(&PauseAudio)) {
+        AudioSkipped = true;
+        return;
+    }
+    if (AudioSkipped) {
+        AudioSkipped = false;
+        opus_multistream_decoder_ctl(Decoder, OPUS_RESET_STATE);
+    }
     JNIEnv* env = GetThreadEnv();
 
     jshort* decodedData = (*env)->GetPrimitiveArrayCritical(env, DecodedAudioBuffer, NULL);
@@ -546,6 +579,10 @@ Java_com_limelight_nvstream_jni_MoonBridge_startConnection(JNIEnv *env, jclass c
     (*env)->ReleaseByteArrayElements(env, riAesIv, riAesIvBuf, JNI_ABORT);
 
     BridgeVideoRendererCallbacks.capabilities = videoCapabilities;
+    // A session may have ended (or timed out) while playback was paused.
+    atomic_store(&PauseVideo, false);
+    atomic_store(&PauseAudio, false);
+    VideoSkipped = AudioSkipped = false;
 
     // Enable all encryption features if the platform has fast AES support
     if (hasFastAes()) {

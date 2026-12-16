@@ -304,7 +304,7 @@
     <string name="automatic_reconnect_cancel">Cancel reconnect</string>
     <string name="conn_cancel">Cancel</string>
     <string name="title_background_reconnect_timeout">Background reconnect timeout</string>
-    <string name="summary_background_reconnect_timeout">Longest time in the background (kept streaming or waiting to reconnect) before the stream ends (0 = no limit)</string>
+    <string name="summary_background_reconnect_timeout">After a suspended stream has been disconnected this long, skip automatic reconnection on return (0 = no limit)</string>
     <string name="suffix_background_reconnect_timeout_minutes">minutes</string>
 
     <!-- Help strings -->
@@ -692,7 +692,7 @@
     <string name="settings_section_audio">Audio</string>
     <string name="settings_section_audio_summary">Channels, audio effects and host playback</string>
     <string name="settings_section_host">Host &amp; session</string>
-    <string name="settings_section_host_summary">Session, virtual display, clipboard and reconnection</string>
+    <string name="settings_section_host_summary">Session, virtual display, clipboard, reconnection and background streaming</string>
     <string name="settings_section_gamepad">Controllers</string>
     <string name="settings_section_gamepad_summary">Deadzone, USB drivers, rumble and motion</string>
     <string name="settings_section_touch">Touch &amp; mouse</string>
@@ -1028,9 +1028,16 @@
     <string name="file_transfer_picker_missing">这台设备没有可用的文件选择器</string>
 
     <!-- Background playback -->
-    <string name="title_background_keep_alive">后台保持串流</string>
-    <string name="summary_background_keep_alive">切到后台或打开文件选择器时不断开：声音继续，画面在后台解码，通知栏可返回或断开（需要 Android 6.0 以上）</string>
-    <string name="stream_keep_alive_channel">后台串流</string>
+    <string name="title_background_keep_alive">Keep streaming in the background</string>
+    <string name="summary_background_keep_alive">Stay connected when switching apps. Use the notification to return or disconnect (Android 6.0+).</string>
+    <string name="stream_keep_alive_channel">Background streaming</string>
+    <string name="title_background_power_saving">Background power saving</string>
+    <string name="summary_background_power_saving">Pause video decoding when hidden and request up to 0.5 Mbps on supported hosts. Return to restore normal playback.</string>
+    <string name="background_power_off">Off</string>
+    <string name="background_power_video">Keep audio</string>
+    <string name="background_power_silent">Pause audio too</string>
+    <string name="title_background_disconnect">Disconnect in the background after</string>
+    <string name="summary_background_disconnect">End the stream only. Returning before the time limit cancels the timer (0 = no limit).</string>
     <string name="stream_keep_alive_channel_desc">串流在后台保持连接时显示</string>
     <string name="stream_keep_alive_title">Moonlight 串流中</string>
     <string name="stream_keep_alive_text">串流在后台保持连接，点按返回</string>

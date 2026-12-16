@@ -129,6 +129,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
     private long lastTimestampUs;
     private int lastFrameNumber;
+    private volatile boolean resetWindowOnNextFrame;
+
+    public void resetStatsAfterBackground() {
+        resetWindowOnNextFrame = true;
+    }
     private int refreshRate;
     private PreferenceConfiguration prefs;
 
@@ -1737,6 +1742,14 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         if (stopping) {
             // Don't bother if we're stopping
             return MoonBridge.DR_OK;
+        }
+
+        // The native bridge skipped whole frames while hidden. Do not report them as network loss.
+        if (resetWindowOnNextFrame) {
+            resetWindowOnNextFrame = false;
+            lastFrameNumber = 0;
+            activeWindowVideoStats.clear();
+            lastWindowVideoStats.clear();
         }
 
         // 累加输入数据的字节数

@@ -8,6 +8,7 @@ import android.preference.PreferenceManager;
 import android.view.Display;
 
 import com.limelight.R;
+import com.limelight.heokami.BackgroundStreamMode;
 import com.limelight.heokami.hostdisplay.HostDisplaySelection;
 import com.limelight.heokami.hostdisplay.HostDisplayStore;
 import com.limelight.nvstream.jni.MoonBridge;
@@ -97,6 +98,7 @@ public class PreferenceConfiguration {
     private static final String BACKGROUND_RECONNECT_ENABLED_PREF_STRING = "checkbox_background_reconnect_enabled";
     private static final String BACKGROUND_RECONNECT_TIMEOUT_PREF_STRING = "seekbar_background_reconnect_timeout";
     private static final String BACKGROUND_KEEP_ALIVE_PREF_STRING = "checkbox_background_keep_alive";
+    static final String BACKGROUND_DISCONNECT_PREF_STRING = "seekbar_background_disconnect_minutes";
     private static final String AUTOMATIC_RECONNECT_ENABLED_PREF_STRING = "checkbox_automatic_reconnect_enabled";
 
     static final String DEFAULT_RESOLUTION = "1280x720";
@@ -254,6 +256,8 @@ public class PreferenceConfiguration {
     public int backgroundReconnectTimeout;
     /** Keep the stream connected in the background (video decoded offscreen, a notification to return). */
     public boolean backgroundKeepAlive;
+    public BackgroundStreamMode backgroundStreamMode = BackgroundStreamMode.OFF;
+    public int backgroundDisconnectMinutes;
     public boolean automaticReconnectEnabled;
 
     public String simplifyPerfOverlayPrefTemplate;
@@ -795,6 +799,14 @@ public class PreferenceConfiguration {
         config.backgroundReconnectEnabled = prefs.getBoolean(BACKGROUND_RECONNECT_ENABLED_PREF_STRING, DEFAULT_BACKGROUND_RECONNECT_ENABLED);
         config.backgroundReconnectTimeout = prefs.getInt(BACKGROUND_RECONNECT_TIMEOUT_PREF_STRING, DEFAULT_BACKGROUND_RECONNECT_TIMEOUT);
         config.backgroundKeepAlive = prefs.getBoolean(BACKGROUND_KEEP_ALIVE_PREF_STRING, DEFAULT_BACKGROUND_KEEP_ALIVE);
+        config.backgroundStreamMode = BackgroundStreamMode.fromPreference(
+                prefs.getString("list_background_power_saving", "off"));
+        // The old reconnect limit also governed live background playback. Split it only once.
+        if (!prefs.contains(BACKGROUND_DISCONNECT_PREF_STRING)) {
+            prefs.edit().putInt(BACKGROUND_DISCONNECT_PREF_STRING, config.backgroundReconnectTimeout).apply();
+        }
+        config.backgroundDisconnectMinutes = Math.max(0, Math.min(120,
+                prefs.getInt(BACKGROUND_DISCONNECT_PREF_STRING, 0)));
         config.automaticReconnectEnabled = prefs.getBoolean(AUTOMATIC_RECONNECT_ENABLED_PREF_STRING, DEFAULT_AUTOMATIC_RECONNECT_ENABLED);
         
         return config;

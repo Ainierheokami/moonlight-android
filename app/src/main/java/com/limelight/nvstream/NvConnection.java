@@ -32,6 +32,7 @@ import javax.crypto.SecretKey;
 import org.xmlpull.v1.XmlPullParserException;
 
 import com.limelight.LimeLog;
+import com.limelight.heokami.BackgroundStreamMode;
 import com.limelight.nvstream.av.audio.AudioRenderer;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -55,6 +56,9 @@ public class NvConnection {
     private static Semaphore connectionAllowed = new Semaphore(1);
     private final AtomicBoolean connectionPermitHeld = new AtomicBoolean(false);
     private final AtomicBoolean stopping = new AtomicBoolean(false);
+    private volatile BackgroundStreamMode backgroundMode = BackgroundStreamMode.OFF;
+    // Guarded by MoonBridge.class, shared with connection teardown and manual bitrate changes.
+    private boolean bitrateCapped;
     private final boolean isMonkey;
     private final Context appContext;
 
@@ -704,6 +708,39 @@ public class NvConnection {
         return h.getDisplayNames();
     }
 
+    public boolean isBackgroundPowerSaving() {
+        return backgroundMode != BackgroundStreamMode.OFF;
+    }
+
+    public void setBackgroundStreamMode(BackgroundStreamMode mode) {
+        backgroundMode = mode;
+        AppExecutors.execute(() -> {
+            synchronized (MoonBridge.class) {
+                // The executor can run a quick home/return pair in either order.
+                if (stopping.get() || !connectionPermitHeld.get() || backgroundMode != mode) {
+                    return;
+                }
+                int normal = getCurrentBitrate();
+                int target = mode.bitrateKbps(normal);
+                if (mode != BackgroundStreamMode.OFF) {
+                    MoonBridge.setDecodePaused(true, mode == BackgroundStreamMode.SILENT);
+                }
+                // A temporary cap must never overwrite the user's current bitrate or device preset.
+                if (!context.isNvidiaServerSoftware && (target < normal || bitrateCapped)) {
+                    int result = MoonBridge.sendDynamicBitrate(target);
+                    if (result == 0) {
+                        bitrateCapped = target < normal;
+                    } else {
+                        LimeLog.warning("Background stream bitrate request failed: " + result);
+                    }
+                }
+                if (mode == BackgroundStreamMode.OFF) {
+                    MoonBridge.setDecodePaused(false, false);
+                }
+            }
+        });
+    }
+
     public void setBitrate(final int bitrateKbps, final BitrateAdjustmentCallback callback) {
         AppExecutors.execute(new Runnable() {
             @Override
@@ -714,9 +751,17 @@ public class NvConnection {
                         return;
                     }
                     LimeLog.info("Requesting runtime bitrate adjustment to " + bitrateKbps + " Kbps");
-                    int result = MoonBridge.sendDynamicBitrate(bitrateKbps);
+                    int result;
+                    synchronized (MoonBridge.class) {
+                        int target = backgroundMode.bitrateKbps(bitrateKbps);
+                        result = stopping.get() || !connectionPermitHeld.get() ? -1
+                                : MoonBridge.sendDynamicBitrate(target);
+                        if (result == 0) {
+                            bitrateCapped = target < bitrateKbps;
+                            context.streamConfig.setBitrate(bitrateKbps);
+                        }
+                    }
                     if (result == 0) {
-                        context.streamConfig.setBitrate(bitrateKbps);
                         LimeLog.info("Runtime bitrate adjusted to " + bitrateKbps + " Kbps");
                         callback.onComplete(true, null);
                     }

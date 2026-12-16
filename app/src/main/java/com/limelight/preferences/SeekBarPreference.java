@@ -267,7 +267,8 @@ public class SeekBarPreference extends DialogPreference
 
     private String formatValue(int value) {
         String t;
-        if (getKey() != null && getKey().equals("seekbar_background_reconnect_timeout") && value == 0) {
+        if (value == 0 && ("seekbar_background_reconnect_timeout".equals(getKey())
+                || PreferenceConfiguration.BACKGROUND_DISCONNECT_PREF_STRING.equals(getKey()))) {
             // "Never" reads wrong with a unit suffix appended
             return context.getString(R.string.seekbar_never_timeout);
         } else if (divisor != 1) {

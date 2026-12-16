@@ -220,11 +220,6 @@
             android:summary="@string/summary_automatic_reconnect_enabled"
             android:defaultValue="true" />
         <CheckBoxPreference
-            android:key="checkbox_background_keep_alive"
-            android:title="@string/title_background_keep_alive"
-            android:summary="@string/summary_background_keep_alive"
-            android:defaultValue="true" />
-        <CheckBoxPreference
             android:key="checkbox_background_reconnect_enabled"
             android:title="@string/title_background_reconnect_enabled"
             android:summary="@string/summary_background_reconnect_enabled"
@@ -239,6 +234,35 @@
             seekbar:step="1"
             seekbar:keyStep="5"
             seekbar:divisor="1"
+            android:defaultValue="0" />
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        android:key="category_background_stream"
+        android:title="@string/stream_keep_alive_channel">
+        <CheckBoxPreference
+            android:key="checkbox_background_keep_alive"
+            android:title="@string/title_background_keep_alive"
+            android:summary="@string/summary_background_keep_alive"
+            android:defaultValue="true" />
+        <com.limelight.preferences.SettingsListPreference
+            android:key="list_background_power_saving"
+            android:dependency="checkbox_background_keep_alive"
+            android:title="@string/title_background_power_saving"
+            android:summary="@string/summary_background_power_saving"
+            android:entries="@array/background_power_saving_names"
+            android:entryValues="@array/background_power_saving_values"
+            android:defaultValue="off" />
+        <com.limelight.preferences.SeekBarPreference
+            android:key="seekbar_background_disconnect_minutes"
+            android:dependency="checkbox_background_keep_alive"
+            android:title="@string/title_background_disconnect"
+            android:summary="@string/summary_background_disconnect"
+            android:text="@string/suffix_background_reconnect_timeout_minutes"
+            seekbar:min="0"
+            android:max="120"
+            seekbar:step="1"
+            seekbar:keyStep="5"
             android:defaultValue="0" />
     </PreferenceCategory>
 

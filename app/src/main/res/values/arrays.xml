@@ -132,6 +132,17 @@
         <item>left</item>
     </string-array>
 
+    <string-array name="background_power_saving_names">
+        <item>@string/background_power_off</item>
+        <item>@string/background_power_video</item>
+        <item>@string/background_power_silent</item>
+    </string-array>
+    <string-array name="background_power_saving_values" translatable="false">
+        <item>off</item>
+        <item>video</item>
+        <item>silent</item>
+    </string-array>
+
     <string-array name="idle_disconnect_names">
         <item>@string/idle_disconnect_off</item>
         <item>@string/idle_disconnect_15</item>

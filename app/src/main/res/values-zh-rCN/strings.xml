@@ -209,7 +209,7 @@
     <string name="automatic_reconnect_cancel">取消重连</string>
     <string name="conn_cancel">取消连接</string>
     <string name="title_background_reconnect_timeout">后台重连超时时间</string>
-    <string name="summary_background_reconnect_timeout">在后台（保持串流或等待重连）最长多久，超过就断开（0 = 不限）</string>
+    <string name="summary_background_reconnect_timeout">串流挂起后，超过此时间再返回就不自动重连（0 = 不限）</string>
     <string name="suffix_background_reconnect_timeout_minutes">分钟</string>
 
     <!-- Help strings -->
@@ -617,7 +617,7 @@
     <string name="settings_section_audio">音频</string>
     <string name="settings_section_audio_summary">声道、音效与主机端播放</string>
     <string name="settings_section_host">主机与会话</string>
-    <string name="settings_section_host_summary">会话、虚拟显示器、剪贴板与断线重连</string>
+    <string name="settings_section_host_summary">会话、虚拟显示器、剪贴板、断线重连与后台串流</string>
     <string name="settings_section_gamepad">手柄</string>
     <string name="settings_section_gamepad_summary">摇杆死区、USB 驱动、震动与体感</string>
     <string name="settings_section_touch">触控与鼠标</string>
@@ -1001,7 +1001,14 @@
 
     <!-- Background playback -->
     <string name="title_background_keep_alive">后台保持串流</string>
-    <string name="summary_background_keep_alive">切到后台或打开文件选择器时不断开：声音继续，画面在后台解码，通知栏可返回或断开（需要 Android 6.0 以上）</string>
+    <string name="summary_background_keep_alive">切换应用时保持连接，可从通知栏返回或断开（需要 Android 6.0 以上）</string>
+    <string name="title_background_power_saving">后台串流省电</string>
+    <string name="summary_background_power_saving">画面不可见时暂停视频解码，主机支持时将视频码率降至最多 0.5 Mbps。返回后自动恢复</string>
+    <string name="background_power_off">关闭</string>
+    <string name="background_power_video">省电，保留声音</string>
+    <string name="background_power_silent">省电，暂停音频解码</string>
+    <string name="title_background_disconnect">后台自动断开</string>
+    <string name="summary_background_disconnect">连续在后台达到设定时间后断开串流，主机应用继续运行。提前返回会取消计时（0 = 不限）</string>
     <string name="stream_keep_alive_channel">后台串流</string>
     <string name="stream_keep_alive_channel_desc">串流在后台保持连接时显示</string>
     <string name="stream_keep_alive_title">Moonlight 串流中</string>

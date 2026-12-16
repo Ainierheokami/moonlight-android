@@ -72,7 +72,7 @@ public class StreamSettings extends Activity {
                     "category_audio_settings"),
             new Section("host", R.string.settings_section_host,
                     "category_host_session", "category_host_display", "category_host_clipboard",
-                    "category_host_reconnect"),
+                    "category_host_reconnect", "category_background_stream"),
             new Section("gamepad", R.string.settings_section_gamepad,
                     "category_gamepad_settings", "category_gamepad_usb", "category_gamepad_mouse",
                     "category_gamepad_feedback"),
