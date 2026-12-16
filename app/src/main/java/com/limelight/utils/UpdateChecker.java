@@ -367,10 +367,10 @@ public final class UpdateChecker {
     }
 
     static boolean isNewerRelease(String currentVersion, String currentCommit, ReleaseInfo candidate) {
-        if (isKnownCommit(currentCommit) && isKnownCommit(candidate.commitId)) {
-            return !commitsMatch(currentCommit, candidate.commitId);
-        }
-        return isNewerVersion(currentVersion, candidate.versionName);
+        // A different SHA says nothing about build order. Only use it to skip a rebuild of the same code.
+        return isNewerVersion(currentVersion, candidate.versionName)
+                && !(isKnownCommit(currentCommit) && isKnownCommit(candidate.commitId)
+                && commitsMatch(currentCommit, candidate.commitId));
     }
 
     static String extractCommitId(String releaseBody) {

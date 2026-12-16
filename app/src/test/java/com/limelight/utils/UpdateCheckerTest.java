@@ -22,17 +22,18 @@ public class UpdateCheckerTest {
     }
 
     @Test
-    public void detectsDifferentCommitWhenVersionNameIsUnchanged() {
+    public void differentCommitCannotMakeAnEqualOrOlderReleaseAnUpdate() {
         UpdateChecker.ReleaseInfo candidate = new UpdateChecker.ReleaseInfo(
-                "12.1-heokami-20260921.2.", "https://github.com/release", null, null,
+                "12.1-heokami-20261213.1930", "https://github.com/release", null, null,
                 "fd6e33b3cd0e14e7f3179673e95854b3908e1876");
 
-        assertTrue(UpdateChecker.isNewerRelease(
-                "12.1-heokami-20260921(2)",
-                "6288bebebff606806c57b895733a2f06f65a2fb4", candidate));
-        assertFalse(UpdateChecker.isNewerRelease(
-                "12.1-heokami-20260921(2)",
-                "fd6e33b3cd0e14e7f3179673e95854b3908e1876", candidate));
+        assertFalse(UpdateChecker.isNewerRelease("12.1-heokami-20261214.0119", "93d591d0", candidate));
+        assertFalse(UpdateChecker.isNewerRelease("12.1-heokami-20261213.1931", "93d591d0", candidate));
+        assertFalse(UpdateChecker.isNewerRelease("12.1-heokami-20261213.1930", "93d591d0", candidate));
+        assertFalse(UpdateChecker.isNewerRelease("12.1-heokami-20261214.0119", "unknown", candidate));
+        assertTrue(UpdateChecker.isNewerRelease("12.1-heokami-20261213.1929", "93d591d0", candidate));
+        assertTrue(UpdateChecker.isNewerRelease("12.1-heokami-20261213.1929", "unknown", candidate));
+        assertFalse(UpdateChecker.isNewerRelease("12.1-heokami-20261213.1929", "FD6E33B", candidate));
     }
 
     @Test
