@@ -1,0 +1,4 @@
+- Background power saving pauses video decoding and requests up to 0.5 Mbps from supported hosts. You can pause audio decoding too. Playback resumes on return.
+- Set a background disconnect timer for 1–120 minutes, or 0 for no limit. Returning cancels the timer. The host app stays open.
+- Fixed update prompts for older builds, dropped keys during multi-finger shortcuts and duplicate text from dictation or autocorrect.
+- Improved Sunshine pairing and EasyTier recovery.
