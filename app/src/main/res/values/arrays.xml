@@ -95,6 +95,17 @@
         <item>in</item>
     </string-array>
 
+    <string-array name="audio_buffer_mode_names">
+        <item>@string/audio_buffer_latency</item>
+        <item>@string/audio_buffer_balanced</item>
+        <item>@string/audio_buffer_smooth</item>
+    </string-array>
+    <string-array name="audio_buffer_mode_values" translatable="false">
+        <item>latency</item>
+        <item>balanced</item>
+        <item>smooth</item>
+    </string-array>
+
     <string-array name="video_format_names">
         <item>@string/videoformat_auto</item>
         <item>@string/videoformat_av1always</item>

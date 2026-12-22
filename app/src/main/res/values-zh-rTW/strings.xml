@@ -618,4 +618,11 @@
     <string name="touch_test_cat_info">資訊</string>
     <string name="title_checkbox_absolute_long_press_right_click">長按右鍵（滑鼠模式）</string>
     <string name="summary_checkbox_absolute_long_press_right_click">滑鼠模式下長按變為右鍵。關閉時長按保持左鍵按下（可拖曳），右鍵改為雙指輕點</string>
+    <string name="title_checkbox_three_finger_tap_keyboard">三指輕點切換輸入法</string>
+    <string name="summary_checkbox_three_finger_tap_keyboard">三指同時輕點螢幕時彈出或收起輸入法。關閉後三指觸控照常傳送給主機</string>
+    <string name="title_audio_buffer_mode">音訊緩衝</string>
+    <string name="summary_audio_buffer_mode">聲音延遲與抗卡頓的取捨，不影響畫面延遲。下次串流生效</string>
+    <string name="audio_buffer_latency">低延遲（網路好時用；部分外接螢幕可能斷音）</string>
+    <string name="audio_buffer_balanced">均衡（推薦）</string>
+    <string name="audio_buffer_smooth">流暢優先（網路差或外接螢幕，聲音稍晚）</string>
 </resources>

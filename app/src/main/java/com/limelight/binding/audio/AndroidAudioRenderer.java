@@ -9,6 +9,7 @@ import android.media.AudioTrack;
 import android.media.audiofx.AudioEffect;
 import android.os.Build;
 import android.os.Process;
+import android.os.SystemClock;
 
 import com.limelight.Game;
 import com.limelight.LimeLog;
@@ -48,25 +49,37 @@ public class AndroidAudioRenderer implements AudioRenderer {
     // Only touched by the native audio thread calling playDecodedAudio()
     private boolean playbackThreadPriorityRaised = false;
 
-    // Adaptive buffering (Android 7+): the track is created with room for up to
-    // MAX_ADAPTIVE_BUFFER_MS of audio, but starts with a small buffer for low latency.
-    // Every underrun (heard as a crackle or pop) grows the buffer by one packet until it
-    // stops underrunning, so a jittery Wi-Fi link settles on a buffer that plays cleanly.
-    private static final int MAX_ADAPTIVE_BUFFER_MS = 80;
-    private static final int ADAPTIVE_CHECK_INTERVAL_MS = 100;
+    // Adaptive buffering (Android 7+): the track is created with room for the mode's maximum,
+    // but starts with a small buffer for low latency. AudioBufferTuner grows and shrinks it.
+    private final AudioBufferMode bufferMode;
+    private AudioBufferTuner bufferTuner;
     private boolean adaptiveBuffer;
     private int samplesPerPacket;
     private int bufferSizeFrames;
     private int maxBufferSizeFrames;
-    private int lastUnderrunCount;
-    private long lastUnderrunCheckMs;
-    // Underruns while the stream is still starting up are expected and do not count.
-    private long adaptiveGraceUntilMs;
     private int sampleRateHz;
 
-    public AndroidAudioRenderer(Context context, boolean enableAudioFx) {
+    // Backlog trimming. Audio that waits in the native queue adds latency. Instead of dropping
+    // every packet while more than 40 ms is queued (which turns a slow track into a steady
+    // drop/play cycle), we only shed the part of the backlog that stayed queued for a whole
+    // window: a large one quickly, a small one slowly.
+    private static final int TRIM_FAST_WINDOW_MS = 250;
+    private static final int TRIM_SLOW_WINDOW_MS = 1000;
+    private int packetDurationMs = 5;
+    private int fastWindowMinMs;
+    private long fastWindowStartMs;
+    private int slowWindowMinMs;
+    private long slowWindowStartMs;
+    // Decoded packets still to skip from the last trim
+    private int packetsToSkip;
+    // The first packet skipped by a trim, to crossfade from when playback resumes
+    private short[] fadeFrom;
+    private int channelCount;
+
+    public AndroidAudioRenderer(Context context, boolean enableAudioFx, AudioBufferMode bufferMode) {
         this.context = context;
         this.enableAudioFx = enableAudioFx;
+        this.bufferMode = bufferMode;
     }
 
     public void setVolumeGainPercent(int volumeGainPercent) {
@@ -178,6 +191,11 @@ public class AndroidAudioRenderer implements AudioRenderer {
         audioLimiter = new Pcm16AudioLimiter(sampleRate, audioConfiguration.channelCount);
         samplesPerPacket = samplesPerFrame;
         sampleRateHz = sampleRate;
+        packetDurationMs = Math.max(1, samplesPerFrame * 1000 / sampleRate);
+        resetTrimWindows(SystemClock.elapsedRealtime());
+        packetsToSkip = 0;
+        fadeFrom = null;
+        channelCount = audioConfiguration.channelCount;
         adaptiveBuffer = false;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
@@ -285,7 +303,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
                                        int channelCount) {
         int bytesPerSampleFrame = channelCount * 2;
         int packetsForMax = Math.max(2, (int) Math.ceil(
-                MAX_ADAPTIVE_BUFFER_MS * sampleRate / 1000.0 / samplesPerPacket));
+                bufferMode.getMaxMs() * sampleRate / 1000.0 / samplesPerPacket));
         int capacityBytes = Math.max(AudioTrack.getMinBufferSize(sampleRate, channelConfig,
                 AudioFormat.ENCODING_PCM_16BIT), bytesPerPacket * packetsForMax);
         capacityBytes = ((capacityBytes + bytesPerPacket - 1) / bytesPerPacket) * bytesPerPacket;
@@ -295,17 +313,19 @@ public class AndroidAudioRenderer implements AudioRenderer {
         for (boolean lowLatency : modes) {
             try {
                 track = createAudioTrack(channelConfig, sampleRate, capacityBytes, lowLatency);
-                maxBufferSizeFrames = capacityBytes / bytesPerSampleFrame;
-                // Start where the classic path starts: two packets. The track may round it up
+                // At least two packets, where the classic path starts. The track may round it up
                 // to what its mixer path requires.
-                int applied = track.setBufferSizeInFrames(samplesPerPacket * 2);
+                int startFrames = Math.max(samplesPerPacket * 2, bufferMode.getStartMs() * sampleRate / 1000);
+                int applied = track.setBufferSizeInFrames(startFrames);
                 bufferSizeFrames = applied > 0 ? applied : track.getBufferSizeInFrames();
+                // The capacity can be larger than the mode allows (the platform's minimum size)
+                maxBufferSizeFrames = Math.max(bufferSizeFrames,
+                        Math.min(capacityBytes / bytesPerSampleFrame, packetsForMax * samplesPerPacket));
                 track.play();
-                lastUnderrunCount = track.getUnderrunCount();
-                lastUnderrunCheckMs = System.currentTimeMillis();
-                adaptiveGraceUntilMs = lastUnderrunCheckMs + 1000;
+                bufferTuner = new AudioBufferTuner(samplesPerPacket, bufferSizeFrames, maxBufferSizeFrames,
+                        SystemClock.elapsedRealtime(), track.getUnderrunCount(), bufferMode.getQuietMs());
                 adaptiveBuffer = true;
-                LimeLog.info("Audio track: adaptive buffer " + framesToMs(bufferSizeFrames)
+                LimeLog.info("Audio track: " + bufferMode + " adaptive buffer " + framesToMs(bufferSizeFrames)
                         + " ms (max " + framesToMs(maxBufferSizeFrames) + " ms), lowLatency=" + lowLatency);
                 return true;
             } catch (Exception e) {
@@ -322,28 +342,22 @@ public class AndroidAudioRenderer implements AudioRenderer {
     }
 
     @android.annotation.TargetApi(Build.VERSION_CODES.N)
-    private void growBufferOnUnderrun() {
-        long now = System.currentTimeMillis();
-        if (now - lastUnderrunCheckMs < ADAPTIVE_CHECK_INTERVAL_MS) {
+    private void tuneBuffer(long now, int pendingMs) {
+        if (!bufferTuner.onPacket(now, pendingMs)) {
             return;
         }
-        lastUnderrunCheckMs = now;
-
         int underruns = track.getUnderrunCount();
-        if (now < adaptiveGraceUntilMs) {
-            lastUnderrunCount = underruns;
+        int requested = bufferTuner.update(now, underruns, bufferSizeFrames);
+        if (requested == bufferSizeFrames) {
             return;
         }
-        if (underruns > lastUnderrunCount && bufferSizeFrames < maxBufferSizeFrames) {
-            int requested = Math.min(maxBufferSizeFrames, bufferSizeFrames + samplesPerPacket);
-            int applied = track.setBufferSizeInFrames(requested);
-            if (applied > 0) {
-                bufferSizeFrames = applied;
-            }
-            LimeLog.info("Audio underrun (" + underruns + " total): buffer now "
-                    + framesToMs(bufferSizeFrames) + " ms");
+        int before = bufferSizeFrames;
+        int applied = track.setBufferSizeInFrames(requested);
+        if (applied > 0) {
+            bufferSizeFrames = applied;
         }
-        lastUnderrunCount = underruns;
+        LimeLog.info("Audio buffer " + framesToMs(before) + " -> " + framesToMs(bufferSizeFrames)
+                + " ms (" + underruns + " underruns total)");
     }
 
     private int framesToMs(int frames) {
@@ -362,22 +376,78 @@ public class AndroidAudioRenderer implements AudioRenderer {
         totalAudioInputBytes += audioData.length * 2; // short 为 2 字节
         short[] outputAudioData = applyVolumeGain(audioData);
 
-        // Only queue up to 40 ms of pending audio data in addition to what AudioTrack is buffering for us.
-        if (MoonBridge.getPendingAudioDuration() < 40) {
-            // This will block until the write is completed. That can cause a backlog
-            // of pending audio data, so we do the above check to be able to bound
-            // latency at 40 ms in that situation.
-//            track.write(audioData, 0, audioData.length);
+        long now = SystemClock.elapsedRealtime();
+        int pendingMs = MoonBridge.getPendingAudioDuration();
+
+        if (packetsToSkip > 0) {
+            // Shedding the backlog found by the last trim
+            if (fadeFrom == null) {
+                fadeFrom = outputAudioData.clone();
+            }
+            packetsToSkip--;
+        }
+        else {
+            packetsToSkip = backlogPacketsToTrim(now, pendingMs);
+            if (fadeFrom != null) {
+                AudioCrossfade.blend(fadeFrom, outputAudioData, channelCount);
+                fadeFrom = null;
+            }
+            // track.write() blocks until the data fits into the track's buffer, which is
+            // what paces this thread; the backlog it leaves behind is trimmed above.
             int bytesWritten = track.write(outputAudioData, 0, audioData.length);
             totalAudioOutputBytes += bytesWritten * 2; // short 为 2 字节
         }
-        else {
-            LimeLog.info("Too much pending audio data: " + MoonBridge.getPendingAudioDuration() +" ms");
-        }
         if (adaptiveBuffer && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            growBufferOnUnderrun();
+            tuneBuffer(now, pendingMs);
         }
         updateAudioBitrateStats(context);
+    }
+
+    private void resetTrimWindows(long now) {
+        fastWindowMinMs = Integer.MAX_VALUE;
+        fastWindowStartMs = now;
+        slowWindowMinMs = Integer.MAX_VALUE;
+        slowWindowStartMs = now;
+    }
+
+    /**
+     * Tracks the smallest backlog seen over a short and a long window. Only the part that
+     * stayed queued the whole window is excess, so that is what gets dropped (as a number of
+     * packets to skip); a backlog that comes and goes with network jitter is left alone.
+     */
+    private int backlogPacketsToTrim(long now, int pendingMs) {
+        fastWindowMinMs = Math.min(fastWindowMinMs, pendingMs);
+        slowWindowMinMs = Math.min(slowWindowMinMs, pendingMs);
+
+        int floorMs = -1;
+        int targetMs = 0;
+        if (now - fastWindowStartMs >= TRIM_FAST_WINDOW_MS) {
+            if (fastWindowMinMs >= bufferMode.getTrimFastMinMs()) {
+                floorMs = fastWindowMinMs;
+                targetMs = bufferMode.getTrimFastTargetMs();
+            }
+            fastWindowMinMs = Integer.MAX_VALUE;
+            fastWindowStartMs = now;
+        }
+        if (floorMs < 0 && now - slowWindowStartMs >= TRIM_SLOW_WINDOW_MS) {
+            if (slowWindowMinMs >= bufferMode.getTrimSlowMinMs()) {
+                floorMs = slowWindowMinMs;
+                targetMs = bufferMode.getTrimSlowTargetMs();
+            }
+            slowWindowMinMs = Integer.MAX_VALUE;
+            slowWindowStartMs = now;
+        }
+        if (floorMs < 0) {
+            return 0;
+        }
+
+        resetTrimWindows(now);
+        int packets = Math.max(0, (floorMs - targetMs) / packetDurationMs);
+        if (packets > 0) {
+            LimeLog.info("Audio backlog of " + floorMs + " ms (now " + pendingMs
+                    + " ms): dropping " + packets * packetDurationMs + " ms");
+        }
+        return packets;
     }
 
     private short[] applyVolumeGain(short[] audioData) {

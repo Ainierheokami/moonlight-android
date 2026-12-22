@@ -359,6 +359,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     /** Touch test: the real stream screen with no host, every input is written to a log. */
     public static final String EXTRA_TOUCH_TEST = "TouchTest";
+    private static final String STATE_MIC_MUTED = "MicMuted";
     private boolean touchTestMode;
     private TwoFingerTapDetector twoFingerTapDetector;
     private TouchTestPanel touchTestPanel;
@@ -529,8 +530,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     @Override
+    protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        // Android may destroy us in the background: a muted microphone must come back muted.
+        outState.putBoolean(STATE_MIC_MUTED, foundationMicrophone.getMuted());
+    }
+
+    @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            foundationMicrophone.restoreMuted(savedInstanceState.getBoolean(STATE_MIC_MUTED, false));
+        }
         // The simple performance overlay's "@mic" follows the microphone level live.
         foundationMicrophone.addListener(perfMicUpdate);
 
@@ -3068,8 +3079,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     trackTwoFingerTap(event, xOffset, yOffset);
                 }
 
-                // Special handling for 3 finger gesture
-                if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN &&
+                // Special handling for 3 finger gesture (a quick tap toggles the keyboard)
+                if (prefConfig.threeFingerTapKeyboard &&
+                        event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN &&
                         event.getPointerCount() == 3) {
                     // Three fingers down
                     threeFingerDownTime = event.getEventTime();
@@ -3113,7 +3125,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         if (event.getPointerCount() == 1 &&
                                 (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || (event.getFlags() & MotionEvent.FLAG_CANCELED) == 0)) {
                             // All fingers up
-                            if (event.getEventTime() - threeFingerDownTime < THREE_FINGER_TAP_THRESHOLD) {
+                            if (prefConfig.threeFingerTapKeyboard &&
+                                    event.getEventTime() - threeFingerDownTime < THREE_FINGER_TAP_THRESHOLD) {
                                 // This is a 3 finger tap to bring up the keyboard
                                 toggleKeyboard();
                                 return true;
@@ -4940,7 +4953,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             UiHelper.notifyStreamConnecting(Game.this);
 
             decoderRenderer.setRenderTarget(holder);
-            audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
+            audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx, prefConfig.audioBufferMode);
             audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
             foundationMicrophone.prepare(prefConfig.foundationMicrophone);
         com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);
@@ -6055,7 +6068,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         // 启动连接
         Log.i("MoonReconnect", "[Game] startConnection: conn.start");
-        audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx);
+        audioRenderer = new AndroidAudioRenderer(Game.this, prefConfig.enableAudioFx, prefConfig.audioBufferMode);
         audioRenderer.setVolumeGainPercent(getStreamAudioGainPercent());
         foundationMicrophone.prepare(prefConfig.foundationMicrophone);
         com.limelight.nvstream.jni.MoonBridge.setDs5OutputOffered(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S);

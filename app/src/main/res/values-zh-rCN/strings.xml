@@ -938,6 +938,13 @@
     <string name="touch_test_cat_info">信息</string>
     <string name="title_checkbox_absolute_long_press_right_click">长按右键（鼠标模式）</string>
     <string name="summary_checkbox_absolute_long_press_right_click">鼠标模式下长按变为右键。关闭时长按保持左键按下（可拖动），右键改为双指轻点</string>
+    <string name="title_checkbox_three_finger_tap_keyboard">三指轻点切换输入法</string>
+    <string name="summary_checkbox_three_finger_tap_keyboard">三指同时轻点屏幕时弹出或收起输入法。关闭后三指触摸照常发送给主机</string>
+    <string name="title_audio_buffer_mode">音频缓冲</string>
+    <string name="summary_audio_buffer_mode">声音延迟与抗卡顿的取舍，不影响画面延迟。下次串流生效</string>
+    <string name="audio_buffer_latency">低延迟（网络好时用；部分外接屏可能断音）</string>
+    <string name="audio_buffer_balanced">均衡（推荐）</string>
+    <string name="audio_buffer_smooth">流畅优先（网络差或外接屏，声音稍晚）</string>
     <string name="title_idle_disconnect">闲置自动断开</string>
     <string name="summary_idle_disconnect">一段时间没有任何输入（比如串流时睡着了）就断开串流。断开前会先倒计时提醒，期间有任何操作都会取消。</string>
     <string name="idle_disconnect_off">关闭</string>

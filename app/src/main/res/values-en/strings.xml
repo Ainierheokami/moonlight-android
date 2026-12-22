@@ -240,6 +240,13 @@
     <string name="restore_settings_only_success">Settings restored</string>
     <string name="title_checkbox_absolute_long_press_right_click">Long press right-clicks (mouse mode)</string>
     <string name="summary_checkbox_absolute_long_press_right_click">In mouse mode a long press becomes a right click. When off, a long press keeps the left button held (drag) and right click is a two-finger tap</string>
+    <string name="title_checkbox_three_finger_tap_keyboard">Three-finger tap toggles keyboard</string>
+    <string name="summary_checkbox_three_finger_tap_keyboard">A quick three-finger tap shows or hides the keyboard. When off, three-finger touches are sent to the host as usual</string>
+    <string name="title_audio_buffer_mode">Audio buffering</string>
+    <string name="summary_audio_buffer_mode">Trade sound delay for fewer dropouts. Does not affect video latency. Applies to the next stream</string>
+    <string name="audio_buffer_latency">Low latency (good networks; some external displays may crackle)</string>
+    <string name="audio_buffer_balanced">Balanced (recommended)</string>
+    <string name="audio_buffer_smooth">Smooth (poor networks or external displays; sound slightly later)</string>
 
     <!-- Files copied through clipboard sync -->
     <string name="file_transfer_receive_title">Save files copied on the host</string>

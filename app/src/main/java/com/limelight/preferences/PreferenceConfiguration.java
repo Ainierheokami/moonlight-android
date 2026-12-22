@@ -79,6 +79,7 @@ public class PreferenceConfiguration {
     // 默认触摸板灵敏度（相对模式），用于非虚拟键盘全局触摸板/鼠标触摸事件
     public static final String DEFAULT_TOUCHPAD_SENSITIVITY_PREF_STRING = "seekbar_default_touchpad_sensitivity";
     private static final String ENABLE_AUDIO_FX_PREF_STRING = "checkbox_enable_audiofx";
+    private static final String AUDIO_BUFFER_MODE_PREF_STRING = "list_audio_buffer_mode";
     public static final String FOUNDATION_MICROPHONE_PREF_STRING = "checkbox_foundation_microphone";
     public static final String GAMEPAD_AS_DUALSENSE_PREF_STRING = "checkbox_gamepad_as_dualsense";
     private static final String REDUCE_REFRESH_RATE_PREF_STRING = "checkbox_reduce_refresh_rate";
@@ -156,6 +157,9 @@ public class PreferenceConfiguration {
     // 鼠标模式（绝对坐标）长按变右键；关闭时长按保持左键，右键改为双指轻点
     private static final String ABSOLUTE_LONG_PRESS_RIGHT_CLICK_PREF_STRING = "checkbox_absolute_long_press_right_click";
     private static final boolean DEFAULT_ABSOLUTE_LONG_PRESS_RIGHT_CLICK = false;
+    // 三指轻点切换输入法；关闭后三指触摸照常发给主机
+    private static final String THREE_FINGER_TAP_KEYBOARD_PREF_STRING = "checkbox_three_finger_tap_keyboard";
+    private static final boolean DEFAULT_THREE_FINGER_TAP_KEYBOARD = true;
     public static final int DEFAULT_TOUCH_HOLD_JITTER_MS = 150;
     public static final int DEFAULT_TOUCH_TAP_MOVE_DP = 8;
     private static final boolean DEFAULT_GAMEPAD_MOTION_FALLBACK = false;
@@ -226,6 +230,7 @@ public class PreferenceConfiguration {
     public int framePacing;
     public boolean absoluteMouseMode;
     public boolean enableAudioFx;
+    public com.limelight.binding.audio.AudioBufferMode audioBufferMode = com.limelight.binding.audio.AudioBufferMode.BALANCED;
     /** Foundation Sunshine (基地版): send the phone microphone to the host. */
     public boolean foundationMicrophone;
     /** Report every gamepad as a PlayStation controller (a DualSense on Foundation Sunshine). */
@@ -248,6 +253,7 @@ public class PreferenceConfiguration {
     public int defaultTouchpadSensitivity;
     public boolean touchJitterFilter;
     public boolean absoluteLongPressRightClick;
+    public boolean threeFingerTapKeyboard;
     public int touchHoldJitterMs;
     public int touchTapMoveDp;
     
@@ -761,6 +767,8 @@ public class PreferenceConfiguration {
         config.enableLatencyToast = prefs.getBoolean(LATENCY_TOAST_PREF_STRING, DEFAULT_LATENCY_TOAST);
         config.absoluteMouseMode = prefs.getBoolean(ABSOLUTE_MOUSE_MODE_PREF_STRING, DEFAULT_ABSOLUTE_MOUSE_MODE);
         config.enableAudioFx = prefs.getBoolean(ENABLE_AUDIO_FX_PREF_STRING, DEFAULT_ENABLE_AUDIO_FX);
+        config.audioBufferMode = com.limelight.binding.audio.AudioBufferMode.fromPref(
+                prefs.getString(AUDIO_BUFFER_MODE_PREF_STRING, null));
         config.foundationMicrophone = prefs.getBoolean(FOUNDATION_MICROPHONE_PREF_STRING, false);
         config.gamepadAsDualSense = prefs.getBoolean(GAMEPAD_AS_DUALSENSE_PREF_STRING, false);
         config.reduceRefreshRate = prefs.getBoolean(REDUCE_REFRESH_RATE_PREF_STRING, DEFAULT_REDUCE_REFRESH_RATE);
@@ -788,6 +796,7 @@ public class PreferenceConfiguration {
         config.multiTouchScreen = prefs.getBoolean(MULTITOUCH_SCREEN_PREF_STRING, DEFAULT_MULTITOUCH_SCREEN);
         config.touchJitterFilter = prefs.getBoolean(TOUCH_JITTER_FILTER_PREF_STRING, DEFAULT_TOUCH_JITTER_FILTER);
         config.absoluteLongPressRightClick = prefs.getBoolean(ABSOLUTE_LONG_PRESS_RIGHT_CLICK_PREF_STRING, DEFAULT_ABSOLUTE_LONG_PRESS_RIGHT_CLICK);
+        config.threeFingerTapKeyboard = prefs.getBoolean(THREE_FINGER_TAP_KEYBOARD_PREF_STRING, DEFAULT_THREE_FINGER_TAP_KEYBOARD);
         config.touchHoldJitterMs = Math.max(50, Math.min(500, prefs.getInt(TOUCH_HOLD_JITTER_MS_PREF_STRING, DEFAULT_TOUCH_HOLD_JITTER_MS)));
         config.touchTapMoveDp = Math.max(4, Math.min(24, prefs.getInt(TOUCH_TAP_MOVE_DP_PREF_STRING, DEFAULT_TOUCH_TAP_MOVE_DP)));
         config.enableGridLayout = prefs.getBoolean(ENABLE_GRID_LAYOUT_PREF_STRING, DEFAULT_ENABLE_GRID_LAYOUT);

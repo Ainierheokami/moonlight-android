@@ -105,6 +105,13 @@
             android:entries="@array/audio_config_names"
             android:entryValues="@array/audio_config_values"
             android:defaultValue="2" />
+        <com.limelight.preferences.SettingsListPreference
+            android:key="list_audio_buffer_mode"
+            android:title="@string/title_audio_buffer_mode"
+            android:summary="@string/summary_audio_buffer_mode"
+            android:entries="@array/audio_buffer_mode_names"
+            android:entryValues="@array/audio_buffer_mode_values"
+            android:defaultValue="balanced" />
         <CheckBoxPreference
             android:key="checkbox_enable_audiofx"
             android:title="@string/title_checkbox_enable_audiofx"
@@ -389,6 +396,11 @@
             android:title="@string/title_checkbox_absolute_long_press_right_click"
             android:summary="@string/summary_checkbox_absolute_long_press_right_click"
             android:defaultValue="false" />
+        <CheckBoxPreference
+            android:key="checkbox_three_finger_tap_keyboard"
+            android:title="@string/title_checkbox_three_finger_tap_keyboard"
+            android:summary="@string/summary_checkbox_three_finger_tap_keyboard"
+            android:defaultValue="true" />
         <CheckBoxPreference
             android:key="checkbox_touch_jitter_filter"
             android:title="@string/title_checkbox_touch_jitter_filter"
