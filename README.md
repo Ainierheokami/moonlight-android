@@ -11,30 +11,61 @@
 
 ---
 
+## 📥 Download
+
+*   **[Stable](https://github.com/Ainierheokami/moonlight-android/releases/latest)**: recommended for everyday use.
+*   **[Pre-release](https://github.com/Ainierheokami/moonlight-android/releases)**: marked Pre-release; new features earlier, with less testing.
+
+Get the `release` APK for normal use. The `debug` APK is for troubleshooting and can be installed next to it. The app checks for updates in Settings, where you can follow stable or pre-release builds (since 12.1-heokami-20261222.1435).
+
+---
+
 ## 🚀 Key Features
 
-### 📺 Performance Overlay & Control
-*   **Minimalist Performance Overlay**: Built-in lightweight floating performance monitor to check streaming frame rates, bit rates, and network latency at a glance.
-*   **Customizable Monitor Templates**: Highly customizable layout templates for performance metrics based on your preferences.
-*   **Quick Return Menu**: Summon the dashboard mid-stream to seamlessly hot-swap between touch mode, virtual gamepad, and custom OSK within a second.
+**[Foundation]** features need [Foundation Sunshine](https://github.com/AlkaidLab/foundation-sunshine) on the host. **[Testing]** features are only in pre-release builds for now.
 
-### 💾 Backup & Recovery
-*   **One-Click Full Backup**: Export all configuration settings, paired computer hostlists, custom OSK keymaps, and custom hotkeys into a single backup file.
-*   **Dual-Mode Smart Import**: Auto-adapt to either full recovery on the same device or sandbox-downgraded import on a cross-device configuration. Hot-restart the app upon successful importing to apply changes without manual process killing.
+### 🖥️ Multiple Displays
+*   **Switch the streamed display** [Foundation]: move to another monitor of the host, or a virtual display, while streaming.
+*   **Display switch buttons** [Foundation] [Testing]: give a virtual keyboard button a "switch streamed display" step: ask each time, next display, or one fixed display.
+*   **Second screen** [Foundation] [Testing]: show another display of the host at the same time in a floating window you can move, resize and touch. That display must already be on, and it takes extra bandwidth and decoding power.
+*   **Display scaling (DPI)** [Foundation]: adjust the host display's DPI from the phone, saved per host.
 
-### ⌨️ Advanced OSK & Hotkeys Pro
-*   **Multi-Format Keymapping**: Supports adaptive mapping of both decimal and hexadecimal keycodes, covering diverse keys needed for PC gaming.
-*   **Key Grouping & Toggles**: Organize custom buttons into groups to batch show/hide them to keep your gameplay UI clean and immersive.
-*   **Simple OSK Macros**: Define sequences of key presses and combo macros to execute complex game operations with a single tap.
-*   **Immersive OSK Extensions**: Built-in ultra-responsive floating keyboard, virtual joystick, and physical/virtual hotkey triggers to replace hardware peripherals.
+### ⌨️ Virtual Keyboard, Macros & Hotkeys
+*   **Visual editor**: drag to move, drag a corner to resize, preview the look live, and group buttons to show or hide them together.
+*   **Macros**: arrange keys, combinations, delays and controls on a timeline, and drag to reorder.
+*   **Several layouts**: tie a layout to a computer or a game; long-press either one to choose it [Testing].
+*   **Floating keyboard and mouse**: the floating mouse has adjustable opacity and width [Testing].
+*   **Custom hotkeys**: send them with one tap from the stream menu.
 
-### 🎨 Premium UX/UI
-*   **Hold-to-Disconnect with Damping Transition**: Prevent accidental stream disconnection via haptic vibration feedback and a smooth `ValueAnimator`-driven background color gradient transition (from active Red `#F44336` to warning Yellow `#FFD600`) while keeping white text sharp.
-*   **Modernized Settings Hierarchy**: Rearranged settings categories, elevating "Backup & Recovery" to a top-level preference item.
+### 🔗 Connection & Network
+*   **Automatic reconnect**: retries after a drop, and tries the computer's other addresses when the current one does not answer, for example after moving from Wi-Fi to mobile data.
+*   **Connection screen** [Testing]: progress, current stage, retry countdown and cancel. Without a network it waits, and reconnects as soon as one is back.
+*   **EasyTier networking**: built in, so you can reach your host from anywhere without using the system VPN.
+*   **Routes page**: see the host's addresses and pin the one to use.
 
-### 📂 SAF File Picker Pro
-*   **Custom ROM Compatibility**: Thoroughly fixes SAF (Storage Access Framework) filter bugs on heavily customized Android ROMs such as Xiaomi (MIUI/HyperOS).
-*   **Smart Union MIME Filtering**: Employs multi-type SAF matching to instantly and cleanly show `.txt` and `.json` files without grey-out issues.
+### 🌙 Background Streaming
+*   **Stay connected**: the stream keeps running in the background and can keep playing sound.
+*   **Power saving**: pauses decoding while the picture is hidden and asks supported hosts for a lower bitrate.
+*   **Disconnect timers**: separate timers for the background and for no input.
+
+### 🎙️ Audio, Microphone & Gamepads
+*   **Microphone** [Foundation]: send the phone's microphone to the host, with mute and a level indicator. Muting releases the microphone for calls and voice input [Testing].
+*   **Audio buffering** [Testing]: low latency, balanced or smooth, to suit the device or external display.
+*   **DualSense** [Foundation]: report the gamepad as a DualSense, with its light effects.
+
+### 📋 Clipboard & Files
+*   **Clipboard sync** [Foundation]: text and images between phone and host.
+*   **File transfer** [Foundation]: send files both ways.
+
+### 📊 Performance Overlay & Stream Menu
+*   **Performance overlay**: frame rate, bitrate, latency and more, with content and style set by templates.
+*   **Stream menu**: change bitrate, volume and touch mode, switch the virtual gamepad and keyboard, and save or apply presets while streaming.
+*   **Hold to disconnect**: vibration and a colour transition guard against accidental exits.
+*   **Touch test**: see how touches and gestures are recognized on the real stream screen.
+
+### 💾 Backup & Restore
+*   **Full backup**: export settings, the host list, keyboard layouts and hotkeys to one file.
+*   **Restore on another device**: pairing credentials can be protected with a password and moved to a new phone.
 
 ---
 
@@ -79,6 +110,8 @@ Keep the same key between builds, or hosts will need to be paired again.
 *   **Project Tailoring & Refactoring**: [ainierheokami](https://github.com/ainierheokami)
 *   **Official Upstream Client**: [Moonlight Stream Team](https://github.com/moonlight-stream)
 *   **Classic GameMenu Reference**: [kmreisi](https://github.com/kmreisi/limelight-android)
+*   **Foundation Sunshine host**: [AlkaidLab/foundation-sunshine](https://github.com/AlkaidLab/foundation-sunshine)
+*   **Built-in networking**: [EasyTier](https://github.com/EasyTier/EasyTier)
 
 ---
 
