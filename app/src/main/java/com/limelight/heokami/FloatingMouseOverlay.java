@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -16,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 import com.limelight.Game;
@@ -34,13 +36,22 @@ import com.limelight.utils.OverlayManager;
  * a tap clicks, tap then hold drags, a two-finger tap right-clicks and a two-finger drag scrolls.
  * The buttons are held for as long as they are pressed, so a finger on "left" plus one on the pad drags too;
  * dragging the middle button up or down scrolls.
+ *
+ * The gear in the header shows sliders for the panel's opacity and width; both are remembered.
  */
 public final class FloatingMouseOverlay implements OverlayManager.LifecycleListener {
     private static final String PREFS = "floating_mouse_prefs";
     private static final String KEY_LEFT = "left";
     private static final String KEY_TOP = "top";
-    private static final int WIDTH_DP = 248;
+    private static final String KEY_WIDTH = "width_dp";
+    private static final String KEY_OPACITY = "opacity_percent";
+    private static final int DEFAULT_WIDTH_DP = 248;
+    private static final int MIN_WIDTH_DP = 180;
+    private static final int MAX_WIDTH_DP = 560;
     private static final int HEIGHT_DP = 212;
+    /** The opacity and width sliders, shown under the header by its gear. */
+    private static final int SETTINGS_HEIGHT_DP = 76;
+    private static final int MIN_OPACITY = 20;
     private static final long TAP_MS = 220;
     private static final long DOUBLE_TAP_MS = 280;
     private static final long TWO_FINGER_TAP_MS = 320;
@@ -55,6 +66,9 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
     private OverlayContainer.DialogHandle handle;
     private View root;
     private TextView hint;
+    private View settings;
+    private int widthDp;
+    private int opacityPercent;
     private int leftPx;
     private int topPx;
     private final boolean[] held = new boolean[6];
@@ -83,6 +97,8 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
         this.game = game;
         this.prefs = game.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         this.density = game.getResources().getDisplayMetrics().density;
+        this.widthDp = clamp(prefs.getInt(KEY_WIDTH, DEFAULT_WIDTH_DP), MIN_WIDTH_DP, MAX_WIDTH_DP);
+        this.opacityPercent = clamp(prefs.getInt(KEY_OPACITY, 100), MIN_OPACITY, 100);
     }
 
     private boolean isShowing() {
@@ -91,8 +107,8 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
 
     private boolean show() {
         root = buildPanel();
-        int width = dp(WIDTH_DP);
-        int height = dp(HEIGHT_DP);
+        int width = panelWidth();
+        int height = panelHeight();
         int[] area = areaSize();
         int savedLeft = prefs.getInt(KEY_LEFT, Integer.MIN_VALUE);
         int savedTop = prefs.getInt(KEY_TOP, Integer.MIN_VALUE);
@@ -113,7 +129,7 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
         root.setAlpha(0f);
         root.setScaleX(0.92f);
         root.setScaleY(0.92f);
-        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start();
+        root.animate().alpha(opacityPercent / 100f).scaleX(1f).scaleY(1f).setDuration(180).start();
         return true;
     }
 
@@ -167,9 +183,21 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
         close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         close.setGravity(Gravity.CENTER);
         close.setOnClickListener(v -> dismiss());
+        TextView gear = new TextView(game);
+        gear.setText("⚙\uFE0E"); // text style, not the colour emoji
+        gear.setContentDescription(game.getString(R.string.floating_mouse_settings));
+        gear.setTextColor(Color.rgb(174, 174, 178));
+        gear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        gear.setGravity(Gravity.CENTER);
+        gear.setOnClickListener(v -> toggleSettings());
+        header.addView(gear, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.START | Gravity.CENTER_VERTICAL));
         header.addView(close, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.END | Gravity.CENTER_VERTICAL));
         attachMover(header);
         panel.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)));
+
+        settings = buildSettings();
+        settings.setVisibility(View.GONE);
+        panel.addView(settings, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(SETTINGS_HEIGHT_DP)));
 
         FrameLayout padFrame = new FrameLayout(game);
         View pad = new View(game);
@@ -199,6 +227,108 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
         buttons.addView(mouseButton("R", MouseButtonPacket.BUTTON_RIGHT, false), weighted(1f, dp(8)));
         panel.addView(buttons, rowParams);
         return panel;
+    }
+
+    private View buildSettings() {
+        LinearLayout box = new LinearLayout(game);
+        box.setOrientation(LinearLayout.VERTICAL);
+        addSlider(box, R.string.floating_mouse_opacity, MIN_OPACITY, 100, opacityPercent, "%", (value, released) -> {
+            opacityPercent = value;
+            if (root != null) {
+                root.animate().cancel();
+                root.setScaleX(1f);
+                root.setScaleY(1f);
+                root.setAlpha(value / 100f);
+            }
+        });
+        int areaDp = Math.round(areaSize()[0] / density);
+        int maxWidth = Math.max(MIN_WIDTH_DP + 1, Math.min(MAX_WIDTH_DP, areaDp));
+        addSlider(box, R.string.floating_mouse_width, MIN_WIDTH_DP, maxWidth, widthDp, "", (value, released) -> {
+            // On release only: a slider that grows under the finger runs away from it.
+            if (released) {
+                widthDp = value;
+                applyBounds();
+            }
+        });
+        return box;
+    }
+
+    private interface SliderListener {
+        void onValue(int value, boolean released);
+    }
+
+    private void addSlider(LinearLayout parent, int label, int min, int max, int value, String unit, SliderListener listener) {
+        LinearLayout row = new LinearLayout(game);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = sliderText(Gravity.START);
+        name.setText(label);
+        row.addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        SeekBar bar = new SeekBar(game);
+        bar.setMax(max - min);
+        bar.setProgress(clamp(value, min, max) - min);
+        bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
+        bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(Color.rgb(99, 99, 102)));
+        bar.setContentDescription(game.getString(label));
+        row.addView(bar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        TextView shown = sliderText(Gravity.END);
+        shown.setText(clamp(value, min, max) + unit);
+        row.addView(shown, new LinearLayout.LayoutParams(dp(38), ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) {
+                    shown.setText((min + progress) + unit);
+                    listener.onValue(min + progress, false);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                listener.onValue(min + seekBar.getProgress(), true);
+                prefs.edit().putInt(KEY_WIDTH, widthDp).putInt(KEY_OPACITY, opacityPercent)
+                        .putInt(KEY_LEFT, leftPx).putInt(KEY_TOP, topPx).apply();
+            }
+        });
+        parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    private TextView sliderText(int gravity) {
+        TextView text = new TextView(game);
+        text.setTextColor(Color.rgb(199, 199, 204));
+        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        text.setGravity(gravity);
+        text.setMaxLines(1);
+        return text;
+    }
+
+    private void toggleSettings() {
+        settings.setVisibility(settings.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        applyBounds();
+    }
+
+    /** Applies the current size, moving the panel only as far as needed to stay on screen. */
+    private void applyBounds() {
+        int[] area = areaSize();
+        leftPx = clamp(leftPx, 0, Math.max(0, area[0] - panelWidth()));
+        topPx = clamp(topPx, 0, Math.max(0, area[1] - panelHeight()));
+        if (handle != null) {
+            handle.updateLayout(panelWidth(), panelHeight(), leftPx, topPx);
+        }
+    }
+
+    private int panelWidth() {
+        return Math.min(dp(widthDp), areaSize()[0]);
+    }
+
+    private int panelHeight() {
+        boolean open = settings != null && settings.getVisibility() == View.VISIBLE;
+        return dp(HEIGHT_DP + (open ? SETTINGS_HEIGHT_DP : 0));
     }
 
     private LinearLayout.LayoutParams weighted(float weight, int leftMargin) {
@@ -247,10 +377,10 @@ public final class FloatingMouseOverlay implements OverlayManager.LifecycleListe
                         return true;
                     case MotionEvent.ACTION_MOVE: {
                         int[] area = areaSize();
-                        leftPx = clamp(startLeft + Math.round(e.getRawX() - downX), 0, Math.max(0, area[0] - dp(WIDTH_DP)));
-                        topPx = clamp(startTop + Math.round(e.getRawY() - downY), 0, Math.max(0, area[1] - dp(HEIGHT_DP)));
+                        leftPx = clamp(startLeft + Math.round(e.getRawX() - downX), 0, Math.max(0, area[0] - panelWidth()));
+                        topPx = clamp(startTop + Math.round(e.getRawY() - downY), 0, Math.max(0, area[1] - panelHeight()));
                         if (handle != null) {
-                            handle.updateLayout(dp(WIDTH_DP), dp(HEIGHT_DP), leftPx, topPx);
+                            handle.updateLayout(panelWidth(), panelHeight(), leftPx, topPx);
                         }
                         return true;
                     }

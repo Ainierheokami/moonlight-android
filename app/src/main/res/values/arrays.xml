@@ -95,6 +95,15 @@
         <item>in</item>
     </string-array>
 
+    <string-array name="update_channel_names">
+        <item>@string/update_channel_stable</item>
+        <item>@string/update_channel_prerelease</item>
+    </string-array>
+    <string-array name="update_channel_values" translatable="false">
+        <item>stable</item>
+        <item>prerelease</item>
+    </string-array>
+
     <string-array name="audio_buffer_mode_names">
         <item>@string/audio_buffer_latency</item>
         <item>@string/audio_buffer_balanced</item>

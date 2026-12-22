@@ -3,12 +3,15 @@ package com.limelight.heokami.hostdisplay
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.EditText
 import com.limelight.LimeLog
+import com.limelight.Game
 import com.limelight.R
 import com.limelight.heokami.DisplayScaleSession
 import com.limelight.heokami.DisplaySwitchSheet
 import com.limelight.heokami.GameMenuHost
+import com.limelight.heokami.screen2.SecondScreenPanel
 import com.limelight.nvstream.NvConnection
 import com.limelight.nvstream.http.NvHTTP.DisplayInfo
 import com.limelight.utils.AppExecutors
@@ -55,6 +58,92 @@ class HostDisplayMenu(
                 showSwitchList(listed, captured)
             }
         }
+    }
+
+    /** Picks another display of the host to show next to the stream, or closes the one shown. */
+    fun showSecondScreen(game: Game) {
+        toast(activity.getString(R.string.display_loading_list))
+        AppExecutors.execute {
+            val listed = try { conn.displays } catch (_: Exception) { null }
+            val captured = try { DisplayScaleSession.currentCapture(conn, 1) } catch (_: Exception) { null }
+            val selection = HostDisplayStore.load(activity)
+            val streamed = captured ?: HostDisplays.find(listed, selection)
+            // Only displays that are on: the host makes no new one for a second session.
+            val others = listed.orEmpty().filter {
+                !HostDisplays.isVirtualFallback(it) && HostDisplays.selectionValue(it).isNotEmpty() &&
+                    (streamed == null || !DisplayAction.same(it, streamed))
+            }
+            main.post {
+                if (!canShowUi()) return@post
+                val open = SecondScreenPanel.isOpen
+                if (others.isEmpty() && !open) {
+                    AppToast.makeText(activity, activity.getString(
+                        if (listed == null) R.string.stream_enhance_displays_unavailable else R.string.screen2_no_other), AppToast.LENGTH_LONG).show()
+                    return@post
+                }
+                val builder = OverlayAlertDialog.Builder(activity)
+                    .setTitle(R.string.screen2_title)
+                    .setItems(others.map { info ->
+                        val name = nickname(info)
+                        if (others.count { nickname(it) == name } > 1) name + " (" + info.displayName.orEmpty().substringAfterLast('\\') + ")" else name
+                    }.toTypedArray<CharSequence>()) { _, which ->
+                        SecondScreenPanel.show(game, HostDisplays.selectionValue(others[which]), nickname(others[which]))
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                if (open) builder.setNeutralButton(R.string.screen2_close) { _, _ -> SecondScreenPanel.closeAny() }
+                builder.show()
+            }
+        }
+    }
+
+    /** Runs a virtual-keyboard "switch display" step ([DisplayAction]). */
+    fun runAction(action: Int, target: String?, label: String?) {
+        if (action == DisplayAction.PICK) {
+            showSwitchDisplay()
+            return
+        }
+        // A switch reconnects the stream: a second press meanwhile must not start another.
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastActionAt < ACTION_DEBOUNCE_MS) return
+        lastActionAt = now
+        AppExecutors.execute {
+            val captured = try { DisplayScaleSession.currentCapture(conn, 1) } catch (_: Exception) { null }
+            var id = target.orEmpty().trim()
+            var virtual = action == DisplayAction.VIRTUAL
+            var name = if (!isBlank(label)) label!! else id
+            if (action == DisplayAction.NEXT) {
+                val listed = try { withHostDefaultDisplay(conn.displays) } catch (_: Exception) { null }
+                val selection = HostDisplayStore.load(activity)
+                val current = captured ?: HostDisplays.find(listed, selection)
+                    ?: listed?.firstOrNull { selection.isHostDefault && isHostDefault(it) }
+                val next = listed?.let { DisplayAction.next(it, current) }
+                if (next == null) {
+                    toast(activity.getString(if (listed == null) R.string.stream_enhance_displays_unavailable else R.string.display_none_other))
+                    return@execute
+                }
+                id = HostDisplays.selectionValue(next)
+                virtual = HostDisplays.isVirtual(next)
+                name = nickname(next)
+            } else if (id.isEmpty()) {
+                if (!virtual) return@execute
+                name = activity.getString(R.string.display_virtual_forced)
+            }
+            val already = if (id.isEmpty()) captured != null && HostDisplays.isVirtual(captured)
+                else HostDisplays.matches(captured, id)
+            if (already) {
+                toast(activity.getString(R.string.display_already_streaming, name))
+                return@execute
+            }
+            main.post {
+                if (!canShowUi()) return@post
+                AppToast.makeText(activity, activity.getString(R.string.display_switching_to, name), AppToast.LENGTH_SHORT).show()
+                host.switchHostDisplay(id, virtual, name)
+            }
+        }
+    }
+
+    private fun toast(text: String) {
+        main.post { if (canShowUi()) AppToast.makeText(activity, text, AppToast.LENGTH_SHORT).show() }
     }
 
     /** The switcher for [rawDisplays] (the host's list), with the streamed display always in it. */
@@ -445,6 +534,9 @@ class HostDisplayMenu(
     companion object {
         /** Number of attempts used when re-querying DPI options right before showing the picker. */
         private const val SCALE_QUERY_ATTEMPTS = 3
+
+        private const val ACTION_DEBOUNCE_MS = 1_500L
+        private var lastActionAt = -ACTION_DEBOUNCE_MS
 
         /** True for displays that exist on the host (not the synthetic "force virtual" entry). */
         private fun canOfferScale(info: DisplayInfo?): Boolean = info != null && !HostDisplays.isVirtualFallback(info)

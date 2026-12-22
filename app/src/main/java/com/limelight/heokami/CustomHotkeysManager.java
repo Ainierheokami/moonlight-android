@@ -387,6 +387,8 @@ public class CustomHotkeysManager {
                 JSONObject one = new JSONObject();
                 one.put("type", a.getType());
                 one.put("data", a.getData());
+                one.putOpt("target", a.getTarget());
+                one.putOpt("label", a.getLabel());
                 macros.put(String.valueOf(i), one);
             }
             container.put("MACROS", macros);
@@ -418,7 +420,9 @@ public class CustomHotkeysManager {
                 String type = obj.optString("type", "");
                 int value = obj.optInt("data", 0);
                 if (!type.isEmpty()) {
-                    result.add(new MacroAction(type, value));
+                    result.add(new MacroAction(type, value,
+                            obj.has("target") ? obj.optString("target") : null,
+                            obj.has("label") ? obj.optString("label") : null));
                 }
             }
             return result;

@@ -78,6 +78,7 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
     private final static int VIEW_DETAILS_ID = 5;
     private final static int CREATE_SHORTCUT_ID = 6;
     private final static int HIDE_APP_ID = 7;
+    private final static int KEYBOARD_LAYOUT_ID = 8;
 
     public final static String HIDDEN_APPS_PREF_FILENAME = "HiddenApps";
 
@@ -524,6 +525,8 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
             actionLabels.add((selectedApp.isHidden ? "\u2713 " : "") + getString(R.string.applist_menu_hide_app));
         }
 
+        addAppActionOption(actionIds, actionLabels, KEYBOARD_LAYOUT_ID, R.string.layout_menu);
+
         addAppActionOption(actionIds, actionLabels, VIEW_DETAILS_ID, R.string.applist_menu_details);
 
         // Only offer shortcuts on Android O+ when box art is loaded in grid mode.
@@ -598,6 +601,11 @@ public class AppView extends Activity implements AdapterFragmentCallbacks {
 
             case VIEW_DETAILS_ID:
                 Dialog.displayDialog(AppView.this, getResources().getString(R.string.title_details), app.app.toString(), false);
+                return;
+
+            case KEYBOARD_LAYOUT_ID:
+                com.limelight.heokami.layout.LayoutBindingDialog.showForApp(this, computer.uuid, computer.name,
+                        app.app.getAppId(), app.app.getAppName());
                 return;
 
             case HIDE_APP_ID:

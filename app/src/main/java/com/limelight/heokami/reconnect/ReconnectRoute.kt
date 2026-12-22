@@ -9,7 +9,6 @@ import com.limelight.computers.ComputerDatabaseManager
 import com.limelight.heokami.easytier.EasyTierHosts
 import com.limelight.nvstream.http.ComputerDetails
 import com.limelight.utils.AppExecutors
-import java.util.concurrent.atomic.AtomicReferenceArray
 
 /**
  * Before a stream connects again (after the background, a dropped connection, a display switch):
@@ -19,8 +18,9 @@ import java.util.concurrent.atomic.AtomicReferenceArray
  * used to reconnect only to that one. After the phone moved from Wi-Fi to mobile data the LAN
  * address is dead, and every retry failed while another address worked. So:
  *  1. the address in use answers: stay on it;
- *  2. otherwise ask all of the host's known addresses at once and take the first that answers, in
- *     the host list's order (LAN, manual, public, IPv6, EasyTier);
+ *  2. when it does not within a moment, ask the host's other known addresses too, all at once, and
+ *     take the best that answers: the one in use, then the host list's order (LAN, manual, public,
+ *     IPv6, EasyTier);
  *  3. otherwise, when the host is bound to an EasyTier network, wait for it there (starting the
  *     network if needed): the one path that comes back by itself;
  *  4. otherwise go on with the address in use, and the connection fails or retries as before.
@@ -49,7 +49,10 @@ object ReconnectRoute {
     private const val HTTPS_OFFSET = -5
 
     /** Once some address answered, how long a better one (earlier in the list) may still take. */
-    private const val BETTER_ADDRESS_GRACE_MS = 1_500L
+    private const val BETTER_ADDRESS_GRACE_MS = 800L
+
+    /** How long the address in use is asked alone before the others are asked too. */
+    private const val HEAD_START_MS = 400L
 
     /**
      * Searches off the main thread, then runs [ready] on the main thread, unless [Handle.cancel]
@@ -75,16 +78,16 @@ object ReconnectRoute {
     private fun choose(context: Context, hostUuid: String?, current: Target, status: EasyTierHosts.StatusSink, cancelled: () -> Boolean): Target {
         val started = SystemClock.elapsedRealtime()
         val currentIsEasyTier = EasyTierHosts.isEasyTierAddress(current.address)
-        val currentAnswers = if (currentIsEasyTier) {
-            EasyTierHosts.answersNow(current.address, hostUuid)
-        } else {
-            HostProbe.answers(current.address, current.port, hostUuid)
+        val inUse = ComputerDetails.AddressTuple(current.address, current.port)
+        val race = AddressRace<ComputerDetails.AddressTuple>(HEAD_START_MS, BETTER_ADDRESS_GRACE_MS, HostProbe.TIMEOUT_MS + 500L) {
+            if (EasyTierHosts.isEasyTierAddress(it.address)) EasyTierHosts.answersNow(it.address, hostUuid)
+            else HostProbe.answers(it.address, it.port, hostUuid)
         }
-        if (currentAnswers || cancelled()) return current
-
-        LimeLog.info("Reconnect: ${current.address} does not answer, trying the host's other addresses")
-        status.show(context.getString(R.string.reconnect_finding_address))
-        val found = firstAnswering(otherAddresses(context, hostUuid, current), hostUuid, cancelled)
+        val found = race.run(inUse, cancelled, onSlow = {
+            LimeLog.info("Reconnect: no answer from ${current.address} yet, trying the host's other addresses too")
+            status.show(context.getString(R.string.reconnect_finding_address))
+        }) { otherAddresses(context, hostUuid, current) }
+        if (found === inUse) return current
         if (found != null) {
             LimeLog.info("Reconnect: ${found.address} answers (${SystemClock.elapsedRealtime() - started}ms), switching from ${current.address}")
             return target(found, current)
@@ -132,47 +135,5 @@ object ReconnectRoute {
         // EasyTier only while its network runs; a stopped one is step 3's business.
         EasyTierHosts.pollAddress(hostUuid)?.let(result::add)
         return result.filter { !(it.address == current.address && it.port == current.port) }
-    }
-
-    /**
-     * Asks every address at once; the first in [addresses]' order that answers wins, without
-     * waiting for slower ones behind it. Null when none does.
-     */
-    private fun firstAnswering(addresses: List<ComputerDetails.AddressTuple>, hostUuid: String?, cancelled: () -> Boolean): ComputerDetails.AddressTuple? {
-        if (addresses.isEmpty()) return null
-        // null: not known yet.
-        val results = AtomicReferenceArray<Boolean?>(addresses.size)
-        addresses.forEachIndexed { i, address ->
-            Thread({
-                results.set(i, try {
-                    if (EasyTierHosts.isEasyTierAddress(address.address)) {
-                        EasyTierHosts.answersNow(address.address, hostUuid)
-                    } else {
-                        HostProbe.answers(address.address, address.port, hostUuid)
-                    }
-                } catch (e: Exception) {
-                    false
-                })
-            }, "Reconnect probe ${address.address}").apply { isDaemon = true }.start()
-        }
-        val deadline = SystemClock.elapsedRealtime() + HostProbe.TIMEOUT_MS * 2 + 500
-        var firstAnswerAt = -1L
-        while (!cancelled() && SystemClock.elapsedRealtime() < deadline) {
-            for (i in addresses.indices) {
-                val answer = results.get(i) ?: break
-                if (answer) return addresses[i]
-                if (i == addresses.lastIndex) return null
-            }
-            // A later address answered while a better one is still pending (a dead LAN address
-            // takes the whole timeout): give the better ones a moment, not the full timeout.
-            if (firstAnswerAt < 0 && (0 until addresses.size).any { results.get(it) == true }) {
-                firstAnswerAt = SystemClock.elapsedRealtime()
-            }
-            if (firstAnswerAt >= 0 && SystemClock.elapsedRealtime() - firstAnswerAt >= BETTER_ADDRESS_GRACE_MS) break
-            Thread.sleep(50)
-        }
-        // The best one that did answer.
-        for (i in addresses.indices) if (results.get(i) == true) return addresses[i]
-        return null
     }
 }

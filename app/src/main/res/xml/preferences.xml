@@ -638,6 +638,13 @@
             android:title="@string/title_auto_update_check"
             android:summary="@string/summary_auto_update_check"
             android:defaultValue="true" />
+        <com.limelight.preferences.SettingsListPreference
+            android:key="list_update_channel"
+            android:title="@string/title_update_channel"
+            android:summary="@string/summary_update_channel"
+            android:entries="@array/update_channel_names"
+            android:entryValues="@array/update_channel_values"
+            android:defaultValue="stable" />
         <Preference
             android:key="check_for_updates"
             android:title="@string/title_check_for_updates"
@@ -646,6 +653,10 @@
             android:key="view_changelog"
             android:title="@string/title_view_changelog"
             android:summary="@string/summary_view_changelog" />
+        <Preference
+            android:key="view_releases"
+            android:title="@string/title_view_releases"
+            android:summary="@string/summary_view_releases" />
     </PreferenceCategory>
 
     <PreferenceCategory

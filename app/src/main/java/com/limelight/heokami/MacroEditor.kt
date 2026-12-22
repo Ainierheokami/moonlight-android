@@ -32,7 +32,13 @@ import org.json.JSONObject
 import java.util.Collections
 import kotlin.experimental.inv
 
-data class MacroAction(var type: String, var data: Int)
+/** One macro step. [target] and [label] name the display of a [MacroType.DISPLAY_SWITCH] step. */
+data class MacroAction @JvmOverloads constructor(
+    var type: String,
+    var data: Int,
+    var target: String? = null,
+    var label: String? = null,
+)
 enum class MacroType(@StringRes val displayNameRes: Int) {
     KEY_UP(R.string.macro_type_key_up),
     KEY_DOWN(R.string.macro_type_key_down),
@@ -42,7 +48,8 @@ enum class MacroType(@StringRes val displayNameRes: Int) {
     TOUCH_TOGGLE(R.string.macro_type_touch_toggle),
     FLOATING_KEYBOARD_TOGGLE(R.string.macro_type_floating_keyboard_toggle),
     TOUCHPAD_TOGGLE(R.string.macro_type_touchpad_toggle),
-    PORTAL_TOGGLE(R.string.macro_type_portal_toggle);
+    PORTAL_TOGGLE(R.string.macro_type_portal_toggle),
+    DISPLAY_SWITCH(R.string.macro_type_display_switch);
 
     fun getDisplayName(context: Context): String {
         return context.getString(displayNameRes)
@@ -283,6 +290,10 @@ class MacroEditor(private val context: Context, private var jsonData: JSONObject
                     else -> game.togglePortalsEnabled()
                 }
                 executeNextActionWithDelay(virtualKeyboard, index, 0)
+            }
+            MacroType.DISPLAY_SWITCH.toString() -> {
+                // Last step: the stream reconnects and builds a new keyboard.
+                virtualKeyboard.gameContext.runDisplayAction(action.data, action.target, action.label)
             }
         }
     }

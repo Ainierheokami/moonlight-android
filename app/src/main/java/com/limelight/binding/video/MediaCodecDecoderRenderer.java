@@ -147,6 +147,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private int numPpsIn;
     private int numVpsIn;
     private int numFramesIn;
+    private final java.util.concurrent.atomic.AtomicReference<Runnable> firstFrameListener = new java.util.concurrent.atomic.AtomicReference<>();
     private int numFramesOut;
 
     // 统计流量数据
@@ -425,14 +426,18 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         }
     }
 
-    public MediaCodecDecoderRenderer(Activity activity, PreferenceConfiguration prefs,
+    /**
+     * {@code context} is the stream's activity; another one (the second screen's service) only works
+     * without balanced frame pacing, which times frames by the activity's display.
+     */
+    public MediaCodecDecoderRenderer(Context context, PreferenceConfiguration prefs,
                                      CrashListener crashListener, int consecutiveCrashCount,
                                      boolean meteredData, boolean requestedHdr,
                                      String glRenderer, PerfOverlayListener perfListener) {
         //dumpDecoders();
 
-        this.context = activity;
-        this.activity = activity;
+        this.context = context;
+        this.activity = context instanceof Activity ? (Activity) context : null;
         this.prefs = prefs;
         this.crashListener = crashListener;
         this.consecutiveCrashCount = consecutiveCrashCount;
@@ -966,6 +971,20 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return 0;
     }
 
+    /**
+     * Runs {@code listener} once, on the decoder thread, for the next frame that comes out of the
+     * decoder; at once when this connection's first frame is already out.
+     */
+    public void runOnFirstFrame(Runnable listener) {
+        firstFrameListener.set(listener);
+        if (numFramesOut > 0) {
+            Runnable mine = firstFrameListener.getAndSet(null);
+            if (mine != null) {
+                mine.run();
+            }
+        }
+    }
+
     @Override
     public int setup(int format, int width, int height, int redrawRate) {
         this.initialWidth = width;
@@ -1432,6 +1451,11 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
                                 // Add this buffer
                                 outputBufferQueue.add(lastIndex);
+                            }
+
+                            Runnable onFirstFrame = firstFrameListener.getAndSet(null);
+                            if (onFirstFrame != null) {
+                                onFirstFrame.run();
                             }
 
                             // Add delta time to the totals (excluding probable outliers)

@@ -3,9 +3,13 @@ package com.limelight.binding.input;
 import android.annotation.TargetApi;
 import android.hardware.input.InputManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.SparseArray;
 import android.view.InputDevice;
 import android.view.KeyEvent;
+
+import com.limelight.utils.AppExecutors;
 
 import java.util.Arrays;
 
@@ -91,17 +95,47 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
         }
     }
 
+    // Both on the main thread only
     private final SparseArray<KeyboardMapping> keyboardMappings = new SparseArray<>();
+    private final SparseArray<Object> loadingMappings = new SparseArray<>();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public KeyboardTranslator() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             for (int deviceId : InputDevice.getDeviceIds()) {
-                InputDevice device = InputDevice.getDevice(deviceId);
-                if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                    keyboardMappings.set(deviceId, new KeyboardMapping(device));
-                }
+                loadMapping(deviceId);
             }
         }
+    }
+
+    /**
+     * Reads a keyboard's layout in the background: it takes one call to the system per key code,
+     * some 300 for each keyboard, which held up the main thread while a stream was starting. Until
+     * it is there, the keyboard's key codes are sent as they are.
+     */
+    @TargetApi(33)
+    private void loadMapping(int deviceId) {
+        // Built-in virtual devices are never looked up, see translate()
+        if (deviceId < 0) {
+            return;
+        }
+        final Object load = new Object();
+        loadingMappings.put(deviceId, load);
+        AppExecutors.execute(() -> {
+            InputDevice device = InputDevice.getDevice(deviceId);
+            KeyboardMapping mapping = device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC ?
+                    new KeyboardMapping(device) : null;
+            mainHandler.post(() -> {
+                // Removed or changed meanwhile: this result is out of date
+                if (loadingMappings.get(deviceId) != load) {
+                    return;
+                }
+                loadingMappings.remove(deviceId);
+                if (mapping != null) {
+                    keyboardMappings.put(deviceId, mapping);
+                }
+            });
+        });
     }
 
     public boolean hasNormalizedMapping(int keycode, int deviceId) {
@@ -360,15 +394,13 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
     @Override
     public void onInputDeviceAdded(int index) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            InputDevice device = InputDevice.getDevice(index);
-            if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                keyboardMappings.put(index, new KeyboardMapping(device));
-            }
+            loadMapping(index);
         }
     }
 
     @Override
     public void onInputDeviceRemoved(int index) {
+        loadingMappings.remove(index);
         keyboardMappings.remove(index);
     }
 
@@ -377,10 +409,7 @@ public class KeyboardTranslator implements InputManager.InputDeviceListener {
         keyboardMappings.remove(index);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            InputDevice device = InputDevice.getDevice(index);
-            if (device != null && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                keyboardMappings.set(index, new KeyboardMapping(device));
-            }
+            loadMapping(index);
         }
     }
 }

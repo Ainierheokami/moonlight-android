@@ -672,6 +672,14 @@ public class StreamSettings extends Activity {
                 });
             }
 
+            Preference releasesPreference = findPreference("view_releases");
+            if (releasesPreference != null) {
+                releasesPreference.setOnPreferenceClickListener(preference -> {
+                    UpdateChecker.openReleasesPage(getActivity());
+                    return true;
+                });
+            }
+
             Preference changelogPreference = findPreference("view_changelog");
             if (changelogPreference != null) {
                 changelogPreference.setOnPreferenceClickListener(preference -> {

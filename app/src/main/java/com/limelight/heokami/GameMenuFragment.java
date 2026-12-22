@@ -581,6 +581,14 @@ public class GameMenuFragment extends Fragment {
             hideMenuWithAnimation();
             displayMenu().showSwitchDisplay();
         }, game.getString(R.string.menu_switch_display_title)));
+        actions.add(new GameMenuAction("second_screen", R.string.screen2_title, 0, GameMenuSection.STREAM, 52, false, true, realGame != null, v -> {
+            hideMenuWithAnimation();
+            if (conn.isNvidiaServerSoftware()) {
+                AppToast.makeText(game, R.string.game_menu_sunshine_required, AppToast.LENGTH_LONG).show();
+                return;
+            }
+            displayMenu().showSecondScreen(realGame);
+        }));
         actions.add(new GameMenuAction("display_scale", 0, 0, GameMenuSection.STREAM, 55, false, true, true, v -> {
             hideMenuWithAnimation();
             displayMenu().showDisplayScaleSettings();

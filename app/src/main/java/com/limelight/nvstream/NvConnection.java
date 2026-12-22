@@ -23,6 +23,8 @@ import java.security.cert.X509Certificate;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -60,6 +62,8 @@ public class NvConnection {
     // Guarded by MoonBridge.class, shared with connection teardown and manual bitrate changes.
     private boolean bitrateCapped;
     private final boolean isMonkey;
+    /** Joins the app this client already streams, as a second session with another display. */
+    private boolean additionalSession;
     private final Context appContext;
 
     public NvConnection(Context appContext, ComputerDetails.AddressTuple host, int httpsPort, String uniqueId, StreamConfiguration config, LimelightCryptoProvider cryptoProvider, X509Certificate serverCert)
@@ -119,6 +123,14 @@ public class NvConnection {
     public NvHTTP createNvHttp() throws IOException {
         return new NvHTTP(context.serverAddress, context.httpsPort, uniqueId,
                 context.serverCert, cryptoProvider);
+    }
+
+    /**
+     * Makes this one more session next to a running one: it only ever resumes what runs, and leaves
+     * the saved display choice, which belongs to the main stream, alone. Call before start().
+     */
+    public void setAdditionalSession() {
+        additionalSession = true;
     }
 
     public void stop() {
@@ -291,23 +303,22 @@ public class NvConnection {
     {
         NvHTTP h = new NvHTTP(context.serverAddress, context.httpsPort, uniqueId, context.serverCert, cryptoProvider);
 
-        if (!context.isNvidiaServerSoftware) {
-            try {
-                List<NvHTTP.DisplayInfo> list = h.getDisplays();
-                if (list != null) {
-                    validateDisplaySelection(list);
-                    NvHTTP.DisplayInfo physical = HostDisplays.firstPhysical(list);
-                    if (physical != null) {
-                        HostDisplayStore.cachePhysicalId(appContext, physical.deviceId);
-                    }
-                }
-            } catch (Exception e) {
-                LimeLog.warning("Failed to check the host display list: " + e.getMessage());
-            }
+        // The display list is asked for on the side, on a connection of its own: one round of
+        // handshake and requests less to wait for before the launch.
+        FutureTask<List<NvHTTP.DisplayInfo>> displays = null;
+        if (!context.isNvidiaServerSoftware && !additionalSession) {
+            displays = new FutureTask<>(() -> new NvHTTP(context.serverAddress, context.httpsPort,
+                    uniqueId, context.serverCert, cryptoProvider).getDisplays(false));
+            AppExecutors.execute(displays);
         }
 
         String serverInfo = h.getServerInfo(true);
-        
+
+        if (displays != null) {
+            // Before anything reads context.displayName
+            checkDisplays(displays);
+        }
+
         context.serverAppVersion = h.getServerVersion(serverInfo);
         if (context.serverAppVersion == null) {
             context.connListener.displayMessage("Server version malformed");
@@ -391,6 +402,10 @@ public class NvConnection {
         }
         
         int currentGame = h.getCurrentGame(serverInfo);
+        if (additionalSession && (currentGame == 0 || context.isNvidiaServerSoftware)) {
+            context.connListener.displayMessage("No running session to join");
+            return false;
+        }
         // A display switch must /launch: /resume keeps the host's current display layout.
         if (context.forceResumeCurrentSession && !context.forceRelaunch && currentGame != 0) {
             if (!h.launchApp(context, "resume", currentGame, context.negotiatedHdr)) {
@@ -499,6 +514,24 @@ public class NvConnection {
         LimeLog.info("Launched new game session");
         
         return true;
+    }
+
+    /** Drops a saved display the host no longer has, and remembers its physical one. */
+    private void checkDisplays(FutureTask<List<NvHTTP.DisplayInfo>> displays) {
+        try {
+            List<NvHTTP.DisplayInfo> list = displays.get();
+            if (list != null) {
+                validateDisplaySelection(list);
+                NvHTTP.DisplayInfo physical = HostDisplays.firstPhysical(list);
+                if (physical != null) {
+                    HostDisplayStore.cachePhysicalId(appContext, physical.deviceId);
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException e) {
+            LimeLog.warning("Failed to check the host display list: " + e.getCause());
+        }
     }
 
     private void validateDisplaySelection(List<NvHTTP.DisplayInfo> displays) {

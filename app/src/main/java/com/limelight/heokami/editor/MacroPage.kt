@@ -22,6 +22,13 @@ import com.limelight.R
 import com.limelight.binding.input.virtual_keyboard.VirtualKeyboardElement
 import com.limelight.heokami.MacroAction
 import com.limelight.heokami.MacroType
+import com.limelight.Game
+import com.limelight.LimeLog
+import com.limelight.heokami.DisplayScaleSession
+import com.limelight.heokami.hostdisplay.DisplayAction
+import com.limelight.heokami.hostdisplay.HostDisplays
+import com.limelight.nvstream.http.NvHTTP
+import com.limelight.utils.AppExecutors
 import com.limelight.utils.AppToast
 import com.limelight.utils.OverlayContainer
 
@@ -43,7 +50,7 @@ class MacroPage(
     private fun str(id: Int) = kit.str(id)
     private val ui get() = kit.ui
 
-    private val steps = initial.map { MacroAction(it.type, it.data) }.toMutableList()
+    private val steps = initial.map { it.copy() }.toMutableList()
     private var selected = -1
     private var pendingKey: Int? = null
     private val combo = mutableListOf<Int>()
@@ -58,6 +65,8 @@ class MacroPage(
     private lateinit var keyValue: TextView
     private lateinit var comboChips: LinearLayout
     private var clearArmedAt = 0L
+    private lateinit var addDisplays: LinearLayout
+    private var hostDisplays: List<NvHTTP.DisplayInfo> = emptyList()
 
     fun show() {
         val landscape = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -87,7 +96,7 @@ class MacroPage(
 
     private fun close() { handle?.remove(); handle = null }
 
-    private fun serialize() = steps.joinToString(";") { "${it.type}:${it.data}" }
+    private fun serialize() = steps.joinToString(";") { "${it.type}:${it.data}:${it.target}" }
 
     // ---------------------------------------------------------------- timeline
 
@@ -225,6 +234,7 @@ class MacroPage(
         MacroType.TOUCHPAD_TOGGLE.name -> str(R.string.mp_touchpad) + " · " + optionName(TOUCHPAD_OPTIONS, step.data)
         MacroType.PORTAL_TOGGLE.name -> str(R.string.mp_portal) + " · " + optionName(SWITCH_OPTIONS, step.data)
         MacroType.FLOATING_KEYBOARD_TOGGLE.name -> str(R.string.mp_floating) + " · " + str(R.string.mp_opt_toggle)
+        MacroType.DISPLAY_SWITCH.name -> str(R.string.mp_display) + " · " + displayName(step)
         else -> "${step.type} ${step.data}"
     }
 
@@ -288,6 +298,13 @@ class MacroPage(
         // Controls.
         val controlCard = kit.card(col, str(R.string.mp_control))
         controlRows(controlCard, null) { type, data -> insert(MacroAction(type.name, data)) }
+
+        // Another host display.
+        val displayCard = kit.card(col, str(R.string.mp_display))
+        addDisplays = kit.column().also { displayCard.addView(it) }
+        kit.note(displayCard, str(R.string.mp_display_note))
+        fillDisplays()
+        loadDisplays()
         return col
     }
 
@@ -309,6 +326,69 @@ class MacroPage(
         row(MacroType.TOUCHPAD_TOGGLE, R.string.mp_touchpad, TOUCHPAD_OPTIONS.map { str(it.second) to it.first })
         row(MacroType.PORTAL_TOGGLE, R.string.mp_portal, SWITCH_OPTIONS.map { str(it.second) to it.first })
         row(MacroType.FLOATING_KEYBOARD_TOGGLE, R.string.mp_floating, listOf(str(R.string.mp_opt_toggle) to 0))
+    }
+
+    // ---------------------------------------------------------------- displays
+
+    /** The ways to switch displays: pick, next, a new virtual one, then each display of the connected host. */
+    private fun displaySteps(current: MacroAction?): List<Pair<String, MacroAction>> {
+        fun step(data: Int, target: String? = null, label: String? = null) = MacroAction(MacroType.DISPLAY_SWITCH.name, data, target, label)
+        val steps = mutableListOf(step(DisplayAction.PICK), step(DisplayAction.NEXT), step(DisplayAction.VIRTUAL))
+        for (info in hostDisplays) {
+            val id = HostDisplays.selectionValue(info)
+            if (id.isEmpty()) continue
+            val kind = if (HostDisplays.isVirtual(info)) DisplayAction.VIRTUAL else DisplayAction.DISPLAY
+            steps.add(step(kind, id, HostDisplays.displayLabel(context, info)))
+        }
+        // A display chosen earlier stays offered while its host is not connected.
+        if (current?.target != null && steps.none { it.target == current.target }) steps.add(current.copy())
+        val names = steps.map { displayName(it) }
+        return steps.mapIndexed { i, s ->
+            // Two monitors of the same model: tell them apart by their Windows name.
+            val gdi = hostDisplays.firstOrNull { HostDisplays.selectionValue(it) == s.target }?.displayName
+            val twin = s.target != null && gdi != null && names.count { it == names[i] } > 1
+            (if (twin) names[i] + " (" + gdi!!.substringAfterLast('\\') + ")" else names[i]) to s
+        }
+    }
+
+    private fun displayName(step: MacroAction): String = step.label?.takeIf { it.isNotBlank() } ?: step.target ?: str(when (step.data) {
+        DisplayAction.NEXT -> R.string.mp_display_next
+        DisplayAction.VIRTUAL -> R.string.mp_display_new_virtual
+        else -> R.string.mp_display_pick
+    })
+
+    private fun displayStrip(parent: LinearLayout, current: MacroAction?, onPick: (MacroAction) -> Unit) {
+        val options = displaySteps(current)
+        val lit = options.indexOfFirst { current != null && it.second.data == current.data && it.second.target == current.target }
+        chipStrip(parent, options.mapIndexed { i, o -> o.first to i }, lit) { i ->
+            onPick(options[i].second.copy(label = options[i].first.takeIf { options[i].second.target != null }))
+        }
+    }
+
+    private fun fillDisplays() {
+        addDisplays.removeAllViews()
+        displayStrip(addDisplays, null) { insert(it) }
+    }
+
+    /** The connected host's displays, including the streamed one, which the host leaves out of its list. */
+    private fun loadDisplays() {
+        val conn = Game.getCurrentConnection() ?: return
+        AppExecutors.execute {
+            val found = ArrayList<NvHTTP.DisplayInfo>()
+            try { conn.displays?.let(found::addAll) } catch (e: Exception) { LimeLog.warning("Macro editor: no display list: $e") }
+            try {
+                val streamed = DisplayScaleSession.currentCapture(conn, 1)
+                if (streamed != null && found.none { DisplayAction.same(it, streamed) }) found.add(0, streamed)
+            } catch (_: Exception) {
+                // Older hosts cannot say which display they capture
+            }
+            addDisplays.post {
+                if (handle == null || found.isEmpty()) return@post
+                hostDisplays = found
+                fillDisplays()
+                buildEditor()
+            }
+        }
     }
 
     private fun chipStrip(parent: LinearLayout, options: List<Pair<String, Int>>, lit: Int?, onPick: (Int) -> Unit) {
@@ -368,12 +448,16 @@ class MacroPage(
                 edit.addTextChangedListener(kit.watcher { edit.text.toString().toIntOrNull()?.let { step.data = it; changed() } })
                 chipStrip(card, DELAYS.map { "$it ms" to it }, null) { edit.setText(it.toString()) }
             }
+            MacroType.DISPLAY_SWITCH.name -> displayStrip(card, step) {
+                step.data = it.data; step.target = it.target; step.label = it.label
+                changed(); buildEditor()
+            }
             else -> controlRows(card, step) { _, data -> step.data = data; changed(); buildEditor() }
         }
         val actions = kit.buttonRow(card)
         kit.smallButton(actions, str(R.string.mp_move_up)) { move(-1) }
         kit.smallButton(actions, str(R.string.mp_move_down)) { move(1) }
-        kit.smallButton(actions, str(R.string.mp_duplicate)) { insert(MacroAction(step.type, step.data)) }
+        kit.smallButton(actions, str(R.string.mp_duplicate)) { insert(step.copy()) }
         kit.smallButton(actions, str(R.string.mp_delete)) {
             steps.removeAt(selected)
             selected = -1

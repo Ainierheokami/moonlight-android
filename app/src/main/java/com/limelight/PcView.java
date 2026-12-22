@@ -1620,6 +1620,14 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
             }
         });
 
+        addComputerAction(actionList, actionHandle, R.string.layout_menu, false, new Runnable() {
+            @Override
+            public void run() {
+                com.limelight.heokami.layout.LayoutBindingDialog.showForComputer(PcView.this,
+                        computer.details.uuid, computer.details.name);
+            }
+        });
+
         if (computer.address != null) {
             addComputerAction(actionList, actionHandle, R.string.pcview_menu_set_bitrate, false, new Runnable() {
                 @Override

@@ -204,6 +204,12 @@
             android:label="Background Stream Service"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+        <!-- A second display of the host next to the main stream. Its own process, because the native
+             connection code keeps one connection per process. -->
+        <service
+            android:name=".heokami.screen2.SecondScreenService"
+            android:exported="false"
+            android:process=":screen2" />
         <!-- EasyTier networks: foreground while any runs (no VpnService). Back goes through
              onBackPressed (the application's enableOnBackInvokedCallback="false") so the pages can
              ask before dropping unsaved edits. -->

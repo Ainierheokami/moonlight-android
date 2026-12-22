@@ -844,6 +844,14 @@ public class NvHTTP {
     }
 
     public List<DisplayInfo> getDisplays() throws IOException, XmlPullParserException {
+        return getDisplays(true);
+    }
+
+    /**
+     * {@code withScale}: also ask for the scale (DPI) options of each display that came without
+     * them, one request per display. Not worth the wait when only the displays matter.
+     */
+    public List<DisplayInfo> getDisplays(boolean withScale) throws IOException, XmlPullParserException {
         try {
             String jsonStr = openHttpConnectionToString(httpClientLongConnectTimeout, getHttpsUrl(true), "displays");
             JSONObject json = new JSONObject(jsonStr);
@@ -855,7 +863,7 @@ public class NvHTTP {
             if (displaysArray == null || displaysArray.length() == 0) {
                 // Nothing enumerated; still ask the host for the primary display's scale options.
                 ArrayList<DisplayInfo> list = new ArrayList<DisplayInfo>();
-                DisplayInfo primary = loadPrimaryDisplayScaleOptions();
+                DisplayInfo primary = withScale ? loadPrimaryDisplayScaleOptions() : null;
                 if (primary != null) {
                     list.add(primary);
                 }
@@ -891,7 +899,7 @@ public class NvHTTP {
                 boolean scaleSetSupported = display.optBoolean("scale_set_supported", false);
                 DisplayInfo displayInfo = new DisplayInfo(displayName, friendlyName, deviceId, currentScalePercent,
                         recommendedScalePercent, supportedScalePercents, scaleSetSupported);
-                if (!scaleFieldsPresent || !displayInfo.supportsScale()) {
+                if (withScale && (!scaleFieldsPresent || !displayInfo.supportsScale())) {
                     // /displays may include the scale fields with an empty/unsupported
                     // result when display enumeration cannot match the Windows display
                     // metadata (this is common with virtual displays). Query the dedicated
@@ -908,9 +916,10 @@ public class NvHTTP {
             List<String> names = getDisplayNames(getServerInfo(true));
             ArrayList<DisplayInfo> list = new ArrayList<DisplayInfo>();
             for (String name : names) {
-                list.add(loadDisplayScaleOptions(new DisplayInfo(name, "", ""), name));
+                DisplayInfo named = new DisplayInfo(name, "", "");
+                list.add(withScale ? loadDisplayScaleOptions(named, name) : named);
             }
-            if (list.isEmpty()) {
+            if (list.isEmpty() && withScale) {
                 DisplayInfo primary = loadPrimaryDisplayScaleOptions();
                 if (primary != null) {
                     list.add(primary);

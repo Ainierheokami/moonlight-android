@@ -61,6 +61,57 @@ public class UpdateCheckerTest {
                 UpdateChecker.parseRelease(json, false).commitId);
     }
 
+    private static String release(String tag, String version, boolean prerelease, boolean draft, String... types) {
+        StringBuilder assets = new StringBuilder();
+        for (String type : types) {
+            String name = "Moonlight-" + version + "-" + type + ".apk";
+            assets.append(assets.length() == 0 ? "" : ",").append("{\"name\":\"").append(name)
+                    .append("\",\"browser_download_url\":\"https://github.com/").append(name).append("\"}");
+        }
+        return "{\"tag_name\":\"" + tag + "\",\"html_url\":\"https://github.com/r/" + tag + "\",\"prerelease\":"
+                + prerelease + ",\"draft\":" + draft + ",\"assets\":[" + assets + "]}";
+    }
+
+    @Test
+    public void prereleaseChannelOffersTheNewestBuildOfEitherKind() throws JSONException {
+        String stable = release("v1216", "12.1-heokami-20261216.1441", false, false, "debug", "release");
+        String latest = release("latest", "12.1-heokami-20261216.1441", false, false, "debug", "release");
+        String test = release("v1222", "12.1-heokami-20261222.1126", true, false, "debug", "release");
+        String newerStable = release("v1230", "12.1-heokami-20261230.1000", false, false, "debug", "release");
+        String noApk = release("easytier-native-1", "x", true, false);
+        String draft = release("v1231", "12.1-heokami-20261231.1000", true, true, "debug", "release");
+
+        UpdateChecker.ReleaseInfo info = UpdateChecker.parseNewestRelease(
+                "[" + String.join(",", draft, noApk, latest, stable, test) + "]", false);
+        assertEquals("Moonlight-12.1-heokami-20261222.1126-release.apk", info.apkFileName);
+        assertTrue(info.prerelease);
+        assertEquals("Moonlight-12.1-heokami-20261222.1126-debug.apk", UpdateChecker.parseNewestRelease(
+                "[" + stable + "," + test + "]", true).apkFileName);
+
+        info = UpdateChecker.parseNewestRelease("[" + String.join(",", test, newerStable, stable) + "]", false);
+        assertEquals("https://github.com/r/v1230", info.releasePageUrl);
+        assertFalse(info.prerelease);
+
+        // Equal versions: link to the versioned page, not the moving tag
+        assertEquals("https://github.com/r/v1216", UpdateChecker.parseNewestRelease(
+                "[" + latest + "," + stable + "]", false).releasePageUrl);
+    }
+
+    @Test
+    public void prereleaseChannelSkipsReleasesWithoutThisBuildType() throws JSONException {
+        String stable = release("v1216", "12.1-heokami-20261216.1441", false, false, "debug", "release");
+        String releaseOnly = release("v1222", "12.1-heokami-20261222.1126", true, false, "release");
+        assertEquals("Moonlight-12.1-heokami-20261216.1441-debug.apk", UpdateChecker.parseNewestRelease(
+                "[" + releaseOnly + "," + stable + "]", true).apkFileName);
+        try {
+            UpdateChecker.parseNewestRelease("[" + releaseOnly + "]", true);
+            fail("Debug builds must not be offered a release APK");
+        }
+        catch (JSONException expected) {
+            // Expected: nothing to offer.
+        }
+    }
+
     @Test
     public void refusesWrongBuildTypeFallback() throws JSONException {
         String json = "{" +

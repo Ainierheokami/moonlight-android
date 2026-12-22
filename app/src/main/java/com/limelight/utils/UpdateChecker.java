@@ -42,9 +42,17 @@ import okhttp3.Response;
 public final class UpdateChecker {
     public static final String AUTO_CHECK_PREF = "checkbox_auto_update_check";
 
+    private static final String CHANNEL_PREF = "list_update_channel";
+    private static final String CHANNEL_PRERELEASE = "prerelease";
     private static final String LAST_CHECK_PREF = "update_last_successful_check_ms";
-    private static final String RELEASE_API_URL =
-            "https://api.github.com/repos/Ainierheokami/moonlight-android/releases/tags/latest";
+    // The release workflow keeps the newest stable build under this moving tag.
+    private static final String LATEST_TAG = "latest";
+    private static final String RELEASES_API_URL =
+            "https://api.github.com/repos/Ainierheokami/moonlight-android/releases";
+    private static final String STABLE_API_URL = RELEASES_API_URL + "/tags/" + LATEST_TAG;
+    private static final String ALL_API_URL = RELEASES_API_URL + "?per_page=30";
+    private static final String RELEASES_PAGE_URL =
+            "https://github.com/Ainierheokami/moonlight-android/releases";
     private static final long AUTO_CHECK_INTERVAL_MS = TimeUnit.DAYS.toMillis(1);
     private static final Pattern NUMBER_PATTERN = Pattern.compile("\\d+");
     private static final Pattern COMMIT_PATTERN = Pattern.compile(
@@ -73,15 +81,24 @@ public final class UpdateChecker {
         fetchLatestRelease(activity, true, true);
     }
 
+    /** Opens the list of all releases, stable and pre-release, in the browser. */
+    public static void openReleasesPage(Activity activity) {
+        openUrl(activity, RELEASES_PAGE_URL);
+    }
+
     private static void fetchLatestRelease(Activity activity, boolean userInitiated,
                                            boolean changelogRequested) {
         SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(activity);
+        final boolean includePrereleases = CHANNEL_PRERELEASE.equals(prefs.getString(CHANNEL_PREF, null));
+        // Per channel, so the automatic check runs again soon after switching
+        final String lastCheckPref = includePrereleases
+                ? LAST_CHECK_PREF + "_" + CHANNEL_PRERELEASE : LAST_CHECK_PREF;
         if (!userInitiated) {
             if (!prefs.getBoolean(AUTO_CHECK_PREF, true)) {
                 return;
             }
 
-            long lastCheck = prefs.getLong(LAST_CHECK_PREF, 0);
+            long lastCheck = prefs.getLong(lastCheckPref, 0);
             if (System.currentTimeMillis() - lastCheck < AUTO_CHECK_INTERVAL_MS) {
                 return;
             }
@@ -99,7 +116,7 @@ public final class UpdateChecker {
         }
 
         Request request = new Request.Builder()
-                .url(RELEASE_API_URL)
+                .url(includePrereleases ? ALL_API_URL : STABLE_API_URL)
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "Moonlight-Android-Update-Checker")
                 .build();
@@ -120,17 +137,21 @@ public final class UpdateChecker {
                         return;
                     }
 
-                    ReleaseInfo parsedRelease = parseRelease(response.body().string(), BuildConfig.DEBUG);
+                    String body = response.body().string();
+                    ReleaseInfo parsedRelease = includePrereleases
+                            ? parseNewestRelease(body, BuildConfig.DEBUG)
+                            : parseRelease(body, BuildConfig.DEBUG);
                     final ReleaseInfo release;
                     if (BuildConfig.ROOT_BUILD) {
                         // The repository's release workflow currently publishes NonRoot APKs only.
                         release = new ReleaseInfo(parsedRelease.versionName, parsedRelease.releasePageUrl,
-                                null, null, parsedRelease.commitId, parsedRelease.releaseBody);
+                                null, null, parsedRelease.commitId, parsedRelease.releaseBody,
+                                parsedRelease.prerelease);
                     }
                     else {
                         release = parsedRelease;
                     }
-                    prefs.edit().putLong(LAST_CHECK_PREF, System.currentTimeMillis()).apply();
+                    prefs.edit().putLong(lastCheckPref, System.currentTimeMillis()).apply();
                     CHECK_IN_PROGRESS.set(false);
                     activity.runOnUiThread(() -> {
                         if (!isActivityUsable(activity)) {
@@ -151,8 +172,8 @@ public final class UpdateChecker {
                                             BuildConfig.VERSION_NAME),
                                     null,
                                     null,
-                                    null,
-                                    null,
+                                    activity.getString(R.string.update_view_release),
+                                    () -> openReleasesPage(activity),
                                     activity.getString(android.R.string.ok),
                                     null,
                                     true);
@@ -181,8 +202,8 @@ public final class UpdateChecker {
                         activity.getString(R.string.update_check_failed_message),
                         null,
                         null,
-                        null,
-                        null,
+                        activity.getString(R.string.update_view_release),
+                        () -> openReleasesPage(activity),
                         activity.getString(android.R.string.ok),
                         null,
                         true);
@@ -199,7 +220,7 @@ public final class UpdateChecker {
                 activity,
                 activity.getString(R.string.update_available_title),
                 activity.getString(R.string.update_available_message,
-                        BuildConfig.VERSION_NAME, release.versionName)
+                        BuildConfig.VERSION_NAME, displayVersion(activity, release))
                         + "\n"
                         + activity.getString(R.string.update_available_commit_message,
                         shortCommit(BuildConfig.BUILD_COMMIT), shortCommit(release.commitId)),
@@ -212,6 +233,12 @@ public final class UpdateChecker {
                 release.apkDownloadUrl == null
                         ? null : () -> downloadApk(activity, release),
                 true);
+    }
+
+    private static String displayVersion(Activity activity, ReleaseInfo release) {
+        return release.prerelease
+                ? activity.getString(R.string.update_prerelease_version, release.versionName)
+                : release.versionName;
     }
 
     private static String currentLanguage() {
@@ -234,9 +261,9 @@ public final class UpdateChecker {
 
         String subtitle = updateAvailable
                 ? activity.getString(R.string.update_available_message,
-                        BuildConfig.VERSION_NAME, release.versionName)
+                        BuildConfig.VERSION_NAME, displayVersion(activity, release))
                 : activity.getString(R.string.update_changelog_current_message,
-                        BuildConfig.VERSION_NAME, release.versionName);
+                        BuildConfig.VERSION_NAME, displayVersion(activity, release));
         ((TextView) content.findViewById(R.id.dialogSubtitleText)).setText(subtitle);
 
         String notes = ReleaseNotes.select(release.releaseBody, currentLanguage(), currentCountry());
@@ -316,7 +343,39 @@ public final class UpdateChecker {
     }
 
     static ReleaseInfo parseRelease(String json, boolean debugBuild) throws JSONException {
-        JSONObject root = new JSONObject(json);
+        return parseRelease(new JSONObject(json), debugBuild);
+    }
+
+    /** The newest app build in a list of releases, whether it is a pre-release or not. */
+    static ReleaseInfo parseNewestRelease(String json, boolean debugBuild) throws JSONException {
+        JSONArray releases = new JSONArray(json);
+        ReleaseInfo newest = null;
+        for (int i = 0; i < releases.length(); i++) {
+            JSONObject release = releases.getJSONObject(i);
+            // The moving tag repeats a versioned release, which has the better page to link to.
+            if (release.optBoolean("draft") || LATEST_TAG.equals(release.optString("tag_name"))
+                    || selectApkAsset(release.getJSONArray("assets"), debugBuild) == null) {
+                continue;
+            }
+            ReleaseInfo candidate;
+            try {
+                candidate = parseRelease(release, debugBuild);
+            }
+            catch (IllegalArgumentException e) {
+                // One oddly named release must not hide the others
+                continue;
+            }
+            if (newest == null || isNewerVersion(newest.versionName, candidate.versionName)) {
+                newest = candidate;
+            }
+        }
+        if (newest == null) {
+            throw new JSONException("No release has a compatible APK asset");
+        }
+        return newest;
+    }
+
+    private static ReleaseInfo parseRelease(JSONObject root, boolean debugBuild) throws JSONException {
         String releasePageUrl = requireHttpsUrl(root.getString("html_url"));
         JSONArray assets = root.getJSONArray("assets");
         JSONObject selectedAsset = selectApkAsset(assets, debugBuild);
@@ -329,7 +388,8 @@ public final class UpdateChecker {
         String versionName = extractVersionFromAssetName(fileName);
         String body = root.optString("body", "");
         String commitId = extractCommitId(body);
-        return new ReleaseInfo(versionName, releasePageUrl, downloadUrl, fileName, commitId, body);
+        return new ReleaseInfo(versionName, releasePageUrl, downloadUrl, fileName, commitId, body,
+                root.optBoolean("prerelease"));
     }
 
     private static JSONObject selectApkAsset(JSONArray assets, boolean debugBuild) throws JSONException {
@@ -437,15 +497,17 @@ public final class UpdateChecker {
         final String apkFileName;
         final String commitId;
         final String releaseBody;
+        final boolean prerelease;
 
         ReleaseInfo(String versionName, String releasePageUrl, String apkDownloadUrl,
                     String apkFileName, String commitId) {
-            this(versionName, releasePageUrl, apkDownloadUrl, apkFileName, commitId, null);
+            this(versionName, releasePageUrl, apkDownloadUrl, apkFileName, commitId, null, false);
         }
 
         ReleaseInfo(String versionName, String releasePageUrl, String apkDownloadUrl,
-                    String apkFileName, String commitId, String releaseBody) {
+                    String apkFileName, String commitId, String releaseBody, boolean prerelease) {
             this.releaseBody = releaseBody;
+            this.prerelease = prerelease;
             this.versionName = versionName;
             this.releasePageUrl = releasePageUrl;
             this.apkDownloadUrl = apkDownloadUrl;

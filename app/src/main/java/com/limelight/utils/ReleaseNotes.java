@@ -79,7 +79,8 @@ final class ReleaseNotes {
         StringBuilder out = new StringBuilder();
         boolean lastBlank = true;
         for (String rawLine : text.split("\\r?\\n")) {
-            String line = rawLine.trim();
+            // Shown as plain text: drop the Markdown emphasis of hand-written notes
+            String line = rawLine.replace("**", "").replace("`", "").trim();
             if (line.startsWith("#") || line.startsWith("<!--")
                     || line.toLowerCase(Locale.ROOT).startsWith("automated apk build from commit")) {
                 continue;

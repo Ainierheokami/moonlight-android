@@ -55,7 +55,6 @@ import com.limelight.utils.Dialog;
 import com.limelight.utils.OverlayManager;
 import com.limelight.utils.ServerHelper;
 import com.limelight.utils.ShortcutHelper;
-import com.limelight.utils.SpinnerDialog;
 import com.limelight.utils.UiHelper;
 
 import android.annotation.SuppressLint;
@@ -172,6 +171,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private static final int INITIAL_AUTOMATIC_RECONNECT_ATTEMPTS = 3;
     private static final int RUNTIME_AUTOMATIC_RECONNECT_ATTEMPTS = 6;
     private static final long AUTOMATIC_RECONNECT_STABLE_RESET_MS = 30000;
+    private static final long FIRST_FRAME_WAIT_MS = 2500;
+    /** How much longer than its delay a retry waits when the phone has no network. */
+    private static final long NETWORK_WAIT_MS = 15000;
+    private static final long NETWORK_WAIT_STEP_MS = 1000;
     private static final long[] AUTOMATIC_RECONNECT_DELAYS_MS = {1500, 3000, 6000, 10000, 10000, 10000};
 
     private ControllerHandler controllerHandler;
@@ -194,7 +197,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private com.limelight.nvstream.filetransfer.FileTransferManager fileTransferManager;
     private final com.limelight.heokami.FileTransferUi fileTransferUi = new com.limelight.heokami.FileTransferUi(this);
     private AndroidAudioRenderer audioRenderer;
-    private SpinnerDialog spinner;
+    /** The first connection has neither succeeded nor failed yet. */
+    private boolean openingStream;
+    /** The phone was on a network when this stream connected: without one, a retry cannot work. */
+    private boolean connectedOverNetwork;
+    private long networkWaitLeftMs;
     private boolean displayedFailureDialog = false;
     private boolean connecting = false;
     private boolean connected = false;
@@ -231,9 +238,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private InputCaptureProvider inputCaptureProvider;
     
     // Robust Reconnection
-    private ViewGroup reconnectionOverlay;
-    private TextView reconnectionStatusText;
-    private android.widget.Button reconnectionCancelButton;
+    private com.limelight.heokami.connection.ConnectionOverlay connectionOverlay;
+    private com.limelight.heokami.reconnect.NetworkReturnWatcher networkReturnWatcher;
     private Handler disconnectHandler = new Handler();
     private static final long PENDING_CONNECTION_MESSAGE_DELAY_MS = 1000;
     private Runnable delayedSuspendRunnable;
@@ -599,9 +605,19 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // Hack: allows use keyboard by dpad or controller
         getWindow().getDecorView().findViewById(android.R.id.content).setFocusable(true);
 
-        // Start the spinner
-        spinner = SpinnerDialog.displayDialog(this, getResources().getString(R.string.conn_establishing_title),
-                getResources().getString(R.string.conn_establishing_msg), true, this::cancelConnectingFromUser);
+        // Cover the stream until it is there
+        connectionOverlay = new com.limelight.heokami.connection.ConnectionOverlay(this,
+                getIntent().getStringExtra(EXTRA_PC_NAME), getIntent().getStringExtra(EXTRA_APP_NAME),
+                getIntent().getStringExtra(EXTRA_PC_UUID), this::cancelConnectingFromUser);
+        ((ViewGroup) findViewById(android.R.id.content)).addView(connectionOverlay,
+                new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        networkReturnWatcher = new com.limelight.heokami.reconnect.NetworkReturnWatcher(this, this::reconnectNow);
+        connectedOverNetwork = networkReturnWatcher.hasNetwork();
+        openingStream = true;
+        if (!touchTestMode) {
+            connectionOverlay.showStage(com.limelight.heokami.connection.ConnectionStage.LAUNCH);
+            connectionOverlay.show(false);
+        }
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
@@ -955,47 +971,9 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(keyboardTranslator, null);
         
-        // Initialize reconnection overlay container
-        reconnectionOverlay = new FrameLayout(this);
-        reconnectionOverlay.setBackgroundColor(0xFF000000);
-        reconnectionOverlay.setAlpha(0.0f);
-        reconnectionOverlay.setVisibility(View.GONE);
-        
-        // Add progress bar
-        android.widget.ProgressBar pb = new android.widget.ProgressBar(this);
-        pb.setIndeterminate(true);
-        FrameLayout.LayoutParams pbParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        pbParams.gravity = Gravity.CENTER;
-        reconnectionOverlay.addView(pb, pbParams);
-        
-        // Add status text
-        reconnectionStatusText = new TextView(this);
-        reconnectionStatusText.setText(R.string.conn_establishing_msg);
-        reconnectionStatusText.setTextColor(0xFFFFFFFF);
-        reconnectionStatusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        FrameLayout.LayoutParams tvParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        tvParams.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
-        // Bottom margin 80dp
-        tvParams.bottomMargin = (int) TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 80, getResources().getDisplayMetrics());
-        reconnectionOverlay.addView(reconnectionStatusText, tvParams);
+        // Above what was added since
+        connectionOverlay.bringToFront();
 
-        reconnectionCancelButton = new android.widget.Button(this);
-        reconnectionCancelButton.setText(R.string.automatic_reconnect_cancel);
-        reconnectionCancelButton.setVisibility(View.GONE);
-        reconnectionCancelButton.setOnClickListener(view -> cancelConnectingFromUser());
-        FrameLayout.LayoutParams cancelParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        cancelParams.gravity = Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM;
-        cancelParams.bottomMargin = (int) TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP, 20, getResources().getDisplayMetrics());
-        reconnectionOverlay.addView(reconnectionCancelButton, cancelParams);
-
-        ((ViewGroup)findViewById(android.R.id.content)).addView(reconnectionOverlay, 
-            new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-            
         // Initialize delayed suspend runnable
         delayedSuspendRunnable = new Runnable() {
             @Override
@@ -1057,10 +1035,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
 
         if (!decoderRenderer.isAvcSupported()) {
-            if (spinner != null) {
-                spinner.dismiss();
-                spinner = null;
-            }
+            openingStream = false;
 
             // If we can't find an AVC decoder, we can't proceed
             Dialog.displayDialog(this, getResources().getString(R.string.conn_error_title),
@@ -1650,6 +1625,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             easyTierStreamAddress = null;
         }
         stopIdleDisconnectMonitor();
+        com.limelight.heokami.screen2.SecondScreenPanel.closeAny();
         if (touchTestPanel != null) {
             touchTestPanel.dismiss();
             touchTestPanel = null;
@@ -1697,6 +1673,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
     private void suspendConnection() {
         cancelBackgroundTimeout();
+        com.limelight.heokami.screen2.SecondScreenPanel.onMainStream(false);
         Log.i("MoonReconnect", "[Game] suspendConnection: full background suspension");
         com.limelight.heokami.easytier.EasyTierHosts.onConnectionPaused();
         stopKeepAliveService();
@@ -1750,10 +1727,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         
         // 确保遮罩层保持显示（因为已经断开），直到Resume时淡出
-        if (reconnectionOverlay != null) {
-            reconnectionOverlay.setAlpha(1f);
-            reconnectionOverlay.setVisibility(View.VISIBLE);
-        }
+        connectionOverlay.show(false);
     }
 
     @Override
@@ -1815,10 +1789,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             Log.i("MoonReconnect", "[Game] onPause: scheduling delayed suspension");
             
             // 显示遮罩并淡入
-            if (reconnectionOverlay != null) {
-                reconnectionOverlay.setVisibility(View.VISIBLE);
-                reconnectionOverlay.setAlpha(0f);
-                reconnectionOverlay.animate().alpha(1f).setDuration(500).start();
+            if (connected) {
+                connectionOverlay.showPaused();
             }
             
             // 500ms 后执行挂起
@@ -1873,7 +1845,6 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         activityStopped = true;
         enterBackgroundPlayback();
 
-        SpinnerDialog.closeDialogs(this);
         Dialog.closeDialogs();
 
         if (virtualController != null) {
@@ -1964,13 +1935,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         
         // 恢复界面：如果是快速恢复（未真正挂起连接且未处于连接中），则立即淡出遮罩层
         // 如果是后台挂起（需要重连）或正在连接中，则保持遮罩层，直到连接建立后（connectionStarted）再淡出
-        if (!isBackgroundSuspended && !connecting && reconnectionOverlay != null && reconnectionOverlay.getVisibility() == View.VISIBLE) {
-            reconnectionOverlay.animate().alpha(0f).setDuration(500).withEndAction(new Runnable() {
-                @Override
-                public void run() {
-                    reconnectionOverlay.setVisibility(View.GONE);
-                }
-            }).start();
+        if (!isBackgroundSuspended && connected) {
+            connectionOverlay.reveal();
         }
         
         if (portalManagerView != null) {
@@ -3530,8 +3496,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (spinner != null) {
-                    spinner.setMessage(getResources().getString(R.string.conn_starting) + " " + stage);
+                if (!connected && !isAutomaticReconnectWaiting()) {
+                    connectionOverlay.showStage(com.limelight.heokami.connection.ConnectionStage.of(stage));
                 }
             }
         });
@@ -3612,22 +3578,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         }
 
-        if (spinner != null) {
-            spinner.dismiss();
-            spinner = null;
-        }
+        openingStream = false;
 
-        if (reconnectionStatusText != null) {
-            reconnectionStatusText.setText(getString(R.string.automatic_reconnect_status, attempt, maxAttempts));
-        }
-        if (reconnectionOverlay != null) {
-            reconnectionOverlay.animate().cancel();
-            reconnectionOverlay.setAlpha(1f);
-            reconnectionOverlay.setVisibility(View.VISIBLE);
-        }
-        if (reconnectionCancelButton != null) {
-            reconnectionCancelButton.setVisibility(View.VISIBLE);
-        }
+        connectionOverlay.showRetry(attempt, maxAttempts, delayMs);
+        connectionOverlay.show(false);
+        networkWaitLeftMs = NETWORK_WAIT_MS;
+        networkReturnWatcher.start();
 
         stopScreenshotPrecache();
         setInputGrabState(false);
@@ -3635,6 +3591,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             controllerHandler.stop();
         }
 
+        com.limelight.heokami.screen2.SecondScreenPanel.onMainStream(false);
         final NvConnection failedConnection = conn;
         conn = null;
         connecting = false;
@@ -3676,9 +3633,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             if (!automaticReconnectPending || generation != automaticReconnectGeneration) {
                 return;
             }
+            if (connectedOverNetwork && networkWaitLeftMs > 0 && !networkReturnWatcher.hasNetwork()) {
+                // Nothing can answer now: keep this attempt for when a network is back, which
+                // reconnectNow() hears about at once.
+                networkWaitLeftMs -= NETWORK_WAIT_STEP_MS;
+                connectionOverlay.showMessage(getString(R.string.conn_waiting_network));
+                disconnectHandler.postDelayed(automaticReconnectRunnable, NETWORK_WAIT_STEP_MS);
+                return;
+            }
             automaticReconnectPending = false;
             automaticReconnectRunnable = null;
         }
+        networkReturnWatcher.stop();
 
         if (isFinishing() || isSwitchingDisplay) {
             Log.i("MoonReconnect", "[Game] same-address reconnect cancelled because activity is not ready");
@@ -3697,6 +3663,24 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         displayedFailureDialog = false;
         startConnection(streamView.getHolder());
+    }
+
+    /** A network came back while a retry was waiting: retry now. */
+    private void reconnectNow() {
+        final Runnable waiting;
+        synchronized (automaticReconnectLock) {
+            waiting = automaticReconnectPending ? automaticReconnectRunnable : null;
+        }
+        if (waiting != null) {
+            disconnectHandler.removeCallbacks(waiting);
+            waiting.run();
+        }
+    }
+
+    private boolean isAutomaticReconnectWaiting() {
+        synchronized (automaticReconnectLock) {
+            return automaticReconnectPending;
+        }
     }
 
     /**
@@ -3742,8 +3726,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 automaticReconnectAttempt = 0;
             }
         }
-        if (reconnectionCancelButton != null) {
-            reconnectionCancelButton.setVisibility(View.GONE);
+        if (networkReturnWatcher != null) {
+            networkReturnWatcher.stop();
         }
     }
 
@@ -3774,7 +3758,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (touchTestMode || connected || isFinishing()) {
             return false;
         }
-        return isAutomaticReconnectInProgress() || connecting || spinner != null;
+        return isAutomaticReconnectInProgress() || connecting || openingStream;
     }
 
     /** Back or the cancel button while connecting: stop the attempt and leave the stream. */
@@ -3793,10 +3777,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         displayedFailureDialog = true;
         // A surface that shows up after this must not start the connection.
         attemptedConnection = true;
-        if (spinner != null) {
-            spinner.dismiss();
-            spinner = null;
-        }
+        openingStream = false;
         if (conn != null && connectionStarted) {
             // The first connection never sets connecting; stopConnection() only interrupts an
             // attempt it knows about.
@@ -3917,10 +3898,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void startTouchTestSession() {
-        if (spinner != null) {
-            spinner.dismiss();
-            spinner = null;
-        }
+        openingStream = false;
         connected = true;
         connecting = false;
         new Handler().postDelayed(() -> setInputGrabState(true), 500);
@@ -3963,6 +3941,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
     private void stopConnection() {
+        com.limelight.heokami.screen2.SecondScreenPanel.onMainStream(false);
         foundationMicrophone.stop();
         cancelReconnectRouteCheck();
         com.limelight.heokami.easytier.EasyTierHosts.onConnectionPaused();
@@ -4298,6 +4277,34 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 label == null ? "" : label));
     }
 
+    /** How the second screen connects to the host this stream runs on now; null without one. */
+    public com.limelight.heokami.screen2.SecondScreenConfig secondScreenConfig(String displayId) {
+        if (touchTestMode || lastHost == null || app == null) {
+            return null;
+        }
+        return new com.limelight.heokami.screen2.SecondScreenConfig(lastHost, lastPort, lastHttpsPort,
+                lastUniqueId, lastServCert,
+                com.limelight.heokami.easytier.EasyTierHosts.isEasyTierAddress(lastHost),
+                app.getAppId(), app.getAppName(), displayId,
+                com.limelight.heokami.screen2.SecondScreenConfig.Companion.fpsFor(prefConfig.fps),
+                com.limelight.heokami.screen2.SecondScreenConfig.Companion.bitrateFor(prefConfig.bitrate),
+                prefConfig.playHostAudio, prefConfig.enhancedLowLatencyDecoding,
+                GlPreferences.readPreferences(this).glRenderer);
+    }
+
+    /** A virtual-keyboard "switch display" step; see {@link com.limelight.heokami.hostdisplay.DisplayAction}. */
+    public void runDisplayAction(int action, String target, String label) {
+        if (touchTestMode || conn == null) {
+            postNotification(getString(R.string.touch_test_unavailable), 2000);
+            return;
+        }
+        if (conn.isNvidiaServerSoftware()) {
+            AppToast.makeText(this, R.string.game_menu_sunshine_required, AppToast.LENGTH_LONG).show();
+            return;
+        }
+        new com.limelight.heokami.hostdisplay.HostDisplayMenu(this, conn, this).runAction(action, target, label);
+    }
+
     /**
      * Saves {@code selection} and, when it changes what this stream asked the host for, reconnects
      * with a fresh /launch so the host applies it. Returns false when the stream keeps running.
@@ -4325,10 +4332,14 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             isSwitchingDisplay = true;
             isSwitchingDisplayForcedRelaunch = true;
 
-            if (reconnectionOverlay != null) {
-                reconnectionOverlay.setAlpha(1.0f);
-                reconnectionOverlay.setVisibility(View.VISIBLE);
+            String second = com.limelight.heokami.screen2.SecondScreenPanel.displayId();
+            if (second != null && second.equalsIgnoreCase(selection.getDisplayId())) {
+                // The main stream takes over that display.
+                com.limelight.heokami.screen2.SecondScreenPanel.closeAny();
             }
+
+            connectionOverlay.showMessage(getString(R.string.conn_switching_display));
+            connectionOverlay.show(true);
             if (conn != null) {
                 stopConnection();
             }
@@ -4555,10 +4566,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (spinner != null) {
-                    spinner.dismiss();
-                    spinner = null;
-                }
+                openingStream = false;
                 
                 // Let the display go to sleep now
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -4578,9 +4586,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     stopConnection();
 
                     // 连接失败，隐藏遮罩层以便显示错误对话框
-                    if (reconnectionOverlay != null) {
-                        reconnectionOverlay.setVisibility(View.GONE);
-                    }
+                    connectionOverlay.hideNow();
                     
                     if (errorCode == -1 || (stage != null && stage.contains("video"))) {
                          // Decoder init failed
@@ -4653,9 +4659,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                     // Otherwise, just finish the activity immediately.
                     if (errorCode != MoonBridge.ML_ERROR_GRACEFUL_TERMINATION) {
                         // 连接非正常终止，隐藏遮罩层以便显示错误对话框
-                        if (reconnectionOverlay != null) {
-                            reconnectionOverlay.setVisibility(View.GONE);
-                        }
+                        connectionOverlay.hideNow();
 
                         String message;
 
@@ -4749,6 +4753,18 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         });
     }
 
+    /** Opens the cover with the first picture, or after a while when the host sends none. */
+    private void revealStreamOnFirstFrame() {
+        final MediaCodecDecoderRenderer renderer = decoderRenderer;
+        final Runnable reveal = () -> {
+            if (connected && renderer == decoderRenderer && !isBackgroundSuspended && !activityStopped) {
+                connectionOverlay.reveal();
+            }
+        };
+        renderer.runOnFirstFrame(() -> runOnUiThread(reveal));
+        disconnectHandler.postDelayed(reveal, FIRST_FRAME_WAIT_MS);
+    }
+
     @Override
     public void connectionStarted() {
         // streamResumeInProgress = false; // Removed: obsolete and undefined
@@ -4765,30 +4781,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 startKeepAliveServiceIfEnabled();
                 foundationMicrophone.onConnected();
 
-                if (spinner != null) {
-                    spinner.dismiss();
-                    spinner = null;
-                }
+                openingStream = false;
 
-                // 连接建立，淡出黑色遮罩层
-                // 延迟一小段时间以确保首帧已渲染，避免闪红或黑屏
-                if (reconnectionOverlay != null && reconnectionOverlay.getVisibility() == View.VISIBLE) {
-                    reconnectionOverlay.animate().alpha(0f).setDuration(500).setStartDelay(100).withEndAction(new Runnable() {
-                        @Override
-                        public void run() {
-                            reconnectionOverlay.setVisibility(View.GONE);
-                        }
-                    }).start();
-                }
+                // The cover opens on the first decoded frame, not before: no flash of black.
+                connectionOverlay.showStage(com.limelight.heokami.connection.ConnectionStage.PICTURE);
+                revealStreamOnFirstFrame();
 
                 connected = true;
                 connecting = false;
-                if (reconnectionStatusText != null) {
-                    reconnectionStatusText.setText(R.string.conn_establishing_msg);
-                }
-                if (reconnectionCancelButton != null) {
-                    reconnectionCancelButton.setVisibility(View.GONE);
-                }
+                com.limelight.heokami.screen2.SecondScreenPanel.onMainStream(true);
                 updatePipAutoEnter();
                 startScreenshotPrecache();
                 if (activityStopped) {
@@ -5842,17 +5843,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                         if (reconnectRouteCheck == null) {
                             return;
                         }
-                        if (reconnectionStatusText != null) {
-                            reconnectionStatusText.setText(text);
-                        }
-                        if (reconnectionOverlay != null) {
-                            reconnectionOverlay.animate().cancel();
-                            reconnectionOverlay.setAlpha(1.0f);
-                            reconnectionOverlay.setVisibility(View.VISIBLE);
-                        }
-                        if (reconnectionCancelButton != null) {
-                            reconnectionCancelButton.setVisibility(View.VISIBLE);
-                        }
+                        connectionOverlay.showMessage(text);
+                        connectionOverlay.show(false);
                     }),
                     target -> {
                         reconnectRouteCheck = null;
@@ -5878,12 +5870,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         connecting = true;
         
         // 确保遮罩层可见且不透明，防止重连过程中出现黑屏或闪烁
-        if (reconnectionOverlay != null) {
-            reconnectionOverlay.setAlpha(1.0f);
-            reconnectionOverlay.setVisibility(View.VISIBLE);
-        }
-        if (reconnectionCancelButton != null) {
-            reconnectionCancelButton.setVisibility(View.VISIBLE);
+        connectionOverlay.showStage(com.limelight.heokami.connection.ConnectionStage.LAUNCH);
+        connectionOverlay.show(false);
+        if (networkReturnWatcher.hasNetwork()) {
+            connectedOverNetwork = true;
         }
 
         // 彻底释放旧的连接和解码器
@@ -6022,14 +6012,13 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         isSwitchingDisplayForcedRelaunch = false; // one connection only
         screenshotCaptureRequested = false;
 
-        // 重新初始化 controllerHandler、keyboardTranslator
+        // 重新初始化 controllerHandler
         controllerHandler = new ControllerHandler(this, conn, this, prefConfig);
-        InputManager inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
-        if (keyboardTranslator != null) {
-            inputManager.unregisterInputDeviceListener(keyboardTranslator);
+        // The keyboard layouts do not depend on the connection, and follow device changes by themselves.
+        if (keyboardTranslator == null) {
+            keyboardTranslator = new KeyboardTranslator();
+            ((InputManager) getSystemService(Context.INPUT_SERVICE)).registerInputDeviceListener(keyboardTranslator, null);
         }
-        keyboardTranslator = new KeyboardTranslator();
-        inputManager.registerInputDeviceListener(keyboardTranslator, null);
 
         // 重新初始化 touchContextMap
         for (int i = 0; i < touchContextMap.length; i++) {

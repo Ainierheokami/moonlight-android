@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.concurrent.ConcurrentHashMap;
 
 import android.annotation.SuppressLint;
 import android.app.ActivityManager;
@@ -448,7 +449,15 @@ public class MediaCodecHelper {
         return false;
     }
 
+    // What the vendor's decoder offers does not change while the app runs, and asking takes a codec
+    // instance, which held up the main thread on every reconnect.
+    private static final ConcurrentHashMap<String, Boolean> vendorLowLatencyOption = new ConcurrentHashMap<>();
+
     private static boolean decoderSupportsKnownVendorLowLatencyOption(String decoderName) {
+        Boolean known = vendorLowLatencyOption.get(decoderName);
+        if (known != null) {
+            return known;
+        }
         // It's only possible to probe vendor parameters on Android 12 and above.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaCodec testCodec = null;
@@ -461,10 +470,12 @@ public class MediaCodecHelper {
                     for (String knownLowLatencyOption : knownVendorLowLatencyOptions) {
                         if (supportedOption.equalsIgnoreCase(knownLowLatencyOption)) {
                             LimeLog.info(decoderName + " supports known low latency option: " + supportedOption);
+                            vendorLowLatencyOption.put(decoderName, true);
                             return true;
                         }
                     }
                 }
+                vendorLowLatencyOption.put(decoderName, false);
             } catch (Exception e) {
                 // Tolerate buggy codecs
                 LimeLog.warning(e);
