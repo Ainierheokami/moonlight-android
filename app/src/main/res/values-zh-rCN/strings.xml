@@ -1069,4 +1069,13 @@
     <string name="layout_menu_keyboard_on">打开</string>
     <string name="layout_menu_keyboard_leave">保持关闭</string>
     <string name="conn_waiting_network">没有网络，等待恢复…</string>
+    <string name="title_update_mirror">下载线路</string>
+    <string name="summary_update_mirror">GitHub 下载慢时可选免费加速线路。加速线路由第三方提供，下载后会校验文件，失败时自动改用 GitHub</string>
+    <string name="update_mirror_github">GitHub（直连）</string>
+    <string name="update_mirror_custom">自定义</string>
+    <string name="title_update_mirror_custom">自定义加速地址</string>
+    <string name="summary_update_mirror_custom">例如 https://gh-proxy.org/，GitHub 地址会接在它后面</string>
+    <string name="update_mirror_invalid">请输入 https:// 开头的地址</string>
+    <string name="update_download_failed">Moonlight 更新下载失败，可以换一个下载线路再试</string>
+    <string name="update_download_mirror_failed">加速线路下载失败，已改从 GitHub 下载 Moonlight 更新</string>
 </resources>

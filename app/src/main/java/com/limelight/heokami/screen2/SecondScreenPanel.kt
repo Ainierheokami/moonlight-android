@@ -405,6 +405,13 @@ class SecondScreenPanel private constructor(private val game: Game, private val 
     private fun dp(value: Int) = (value * density + 0.5f).toInt()
 
     companion object {
+        /**
+         * Off, so the menu does not offer it: Foundation Sunshine captures one display for all its
+         * sessions, and a second one gets the main stream's picture whatever display it asks for.
+         * Turn on once the host captures a display per session.
+         */
+        const val HOST_SUPPORTED = false
+
         private const val PREFS = "second_screen_prefs"
         private const val KEY_LEFT = "left"
         private const val KEY_TOP = "top"

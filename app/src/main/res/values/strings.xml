@@ -1097,4 +1097,13 @@
     <string name="layout_menu_keyboard_on">Turn on</string>
     <string name="layout_menu_keyboard_leave">Keep it off</string>
     <string name="conn_waiting_network">No network. Waiting for it to come back…</string>
+    <string name="title_update_mirror">Download source</string>
+    <string name="summary_update_mirror">Pick a free accelerator if downloads from GitHub are slow. They are run by third parties: each download is checked, and GitHub is used when one fails</string>
+    <string name="update_mirror_github">GitHub (direct)</string>
+    <string name="update_mirror_custom">Custom</string>
+    <string name="title_update_mirror_custom">Custom accelerator</string>
+    <string name="summary_update_mirror_custom">For example https://gh-proxy.org/. The GitHub address is added after it</string>
+    <string name="update_mirror_invalid">Enter an https:// address</string>
+    <string name="update_download_failed">Update download failed. Try another source</string>
+    <string name="update_download_mirror_failed">Accelerator failed. Downloading from GitHub</string>
 </resources>

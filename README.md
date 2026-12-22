@@ -16,7 +16,7 @@
 *   **[Stable](https://github.com/Ainierheokami/moonlight-android/releases/latest)**: recommended for everyday use.
 *   **[Pre-release](https://github.com/Ainierheokami/moonlight-android/releases)**: marked Pre-release; new features earlier, with less testing.
 
-Get the `release` APK for normal use. The `debug` APK is for troubleshooting and can be installed next to it. The app checks for updates in Settings, where you can follow stable or pre-release builds (since 12.1-heokami-20261222.1435).
+Get the `release` APK for normal use. The `debug` APK is for troubleshooting and can be installed next to it. The app checks for updates in Settings, where you can follow stable or pre-release builds (since 12.1-heokami-20261222.1435). If GitHub is slow for you, "Download source" offers free third-party accelerators; every download is checked [Testing].
 
 ---
 
@@ -27,7 +27,6 @@ Get the `release` APK for normal use. The `debug` APK is for troubleshooting and
 ### 🖥️ Multiple Displays
 *   **Switch the streamed display** [Foundation]: move to another monitor of the host, or a virtual display, while streaming.
 *   **Display switch buttons** [Foundation] [Testing]: give a virtual keyboard button a "switch streamed display" step: ask each time, next display, or one fixed display.
-*   **Second screen** [Foundation] [Testing]: show another display of the host at the same time in a floating window you can move, resize and touch. That display must already be on, and it takes extra bandwidth and decoding power.
 *   **Display scaling (DPI)** [Foundation]: adjust the host display's DPI from the phone, saved per host.
 
 ### ⌨️ Virtual Keyboard, Macros & Hotkeys

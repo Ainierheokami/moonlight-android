@@ -645,6 +645,21 @@
             android:entries="@array/update_channel_names"
             android:entryValues="@array/update_channel_values"
             android:defaultValue="stable" />
+        <com.limelight.preferences.SettingsListPreference
+            android:key="list_update_mirror"
+            android:title="@string/title_update_mirror"
+            android:summary="@string/summary_update_mirror"
+            android:entries="@array/update_mirror_names"
+            android:entryValues="@array/update_mirror_values"
+            android:defaultValue="" />
+        <EditTextPreference
+            android:layout="@layout/settings_pref_item"
+            android:key="edittext_update_mirror"
+            android:title="@string/title_update_mirror_custom"
+            android:summary="@string/summary_update_mirror_custom"
+            android:inputType="textUri"
+            android:singleLine="true"
+            android:defaultValue="" />
         <Preference
             android:key="check_for_updates"
             android:title="@string/title_check_for_updates"

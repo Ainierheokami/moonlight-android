@@ -667,4 +667,13 @@
     <string name="layout_menu_keyboard_on">開啟</string>
     <string name="layout_menu_keyboard_leave">保持關閉</string>
     <string name="conn_waiting_network">沒有網路，等待恢復…</string>
+    <string name="title_update_mirror">下載線路</string>
+    <string name="summary_update_mirror">GitHub 下載慢時可選免費加速線路。加速線路由第三方提供，下載後會校驗檔案，失敗時自動改用 GitHub</string>
+    <string name="update_mirror_github">GitHub（直連）</string>
+    <string name="update_mirror_custom">自訂</string>
+    <string name="title_update_mirror_custom">自訂加速位址</string>
+    <string name="summary_update_mirror_custom">例如 https://gh-proxy.org/，GitHub 位址會接在它後面</string>
+    <string name="update_mirror_invalid">請輸入 https:// 開頭的位址</string>
+    <string name="update_download_failed">Moonlight 更新下載失敗，可以換一個下載線路再試</string>
+    <string name="update_download_mirror_failed">加速線路下載失敗，已改從 GitHub 下載 Moonlight 更新</string>
 </resources>

@@ -1,12 +1,9 @@
 package com.limelight.utils;
 
 import android.app.Activity;
-import android.app.DownloadManager;
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
-import android.os.Environment;
 import android.preference.PreferenceManager;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -115,8 +112,26 @@ public final class UpdateChecker {
             AppToast.makeText(activity, R.string.update_check_in_progress, AppToast.LENGTH_SHORT).show();
         }
 
+        requestReleases(activity, prefs, userInitiated, changelogRequested, includePrereleases,
+                lastCheckPref, "");
+    }
+
+    /** Asks GitHub, or with {@code mirror} the chosen accelerator, which is only asked when GitHub fails. */
+    private static void requestReleases(Activity activity, SharedPreferences prefs, boolean userInitiated,
+                                        boolean changelogRequested, boolean includePrereleases,
+                                        String lastCheckPref, String mirror) {
+        final Runnable onError = () -> {
+            String fallback = UpdateMirror.prefix(prefs);
+            if (mirror.isEmpty() && !fallback.isEmpty()) {
+                requestReleases(activity, prefs, userInitiated, changelogRequested, includePrereleases,
+                        lastCheckPref, fallback);
+            }
+            else {
+                finishWithError(activity, userInitiated);
+            }
+        };
         Request request = new Request.Builder()
-                .url(includePrereleases ? ALL_API_URL : STABLE_API_URL)
+                .url(mirror + (includePrereleases ? ALL_API_URL : STABLE_API_URL))
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "Moonlight-Android-Update-Checker")
                 .build();
@@ -125,7 +140,7 @@ public final class UpdateChecker {
             @Override
             public void onFailure(Call call, IOException e) {
                 LimeLog.warning("Update check failed: " + e.getMessage());
-                finishWithError(activity, userInitiated);
+                onError.run();
             }
 
             @Override
@@ -133,7 +148,7 @@ public final class UpdateChecker {
                 try (Response closeableResponse = response) {
                     if (!response.isSuccessful() || response.body() == null) {
                         LimeLog.warning("Update check returned HTTP " + response.code());
-                        finishWithError(activity, userInitiated);
+                        onError.run();
                         return;
                     }
 
@@ -141,12 +156,15 @@ public final class UpdateChecker {
                     ReleaseInfo parsedRelease = includePrereleases
                             ? parseNewestRelease(body, BuildConfig.DEBUG)
                             : parseRelease(body, BuildConfig.DEBUG);
+                    if (!mirror.isEmpty()) {
+                        parsedRelease = fromMirror(parsedRelease);
+                    }
                     final ReleaseInfo release;
                     if (BuildConfig.ROOT_BUILD) {
                         // The repository's release workflow currently publishes NonRoot APKs only.
                         release = new ReleaseInfo(parsedRelease.versionName, parsedRelease.releasePageUrl,
                                 null, null, parsedRelease.commitId, parsedRelease.releaseBody,
-                                parsedRelease.prerelease);
+                                parsedRelease.prerelease, null);
                     }
                     else {
                         release = parsedRelease;
@@ -182,7 +200,7 @@ public final class UpdateChecker {
                 }
                 catch (IOException | JSONException | IllegalArgumentException e) {
                     LimeLog.warning("Unable to parse update response: " + e.getMessage());
-                    finishWithError(activity, userInitiated);
+                    onError.run();
                 }
             }
         });
@@ -308,19 +326,10 @@ public final class UpdateChecker {
 
     private static void downloadApk(Activity activity, ReleaseInfo release) {
         try {
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(release.apkDownloadUrl))
-                    .setTitle(activity.getString(R.string.update_download_title, release.versionName))
-                    .setDescription(activity.getString(R.string.update_download_description))
-                    .setMimeType("application/vnd.android.package-archive")
-                    .setAllowedOverMetered(true)
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS,
-                            System.currentTimeMillis() + "-" + release.apkFileName);
-            DownloadManager manager = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
-            if (manager == null) {
-                throw new IllegalStateException("DownloadManager unavailable");
-            }
-            manager.enqueue(request);
+            UpdateDownloads.start(activity.getApplicationContext(), new UpdateDownloads.Item(
+                    release.apkDownloadUrl,
+                    UpdateMirror.prefix(PreferenceManager.getDefaultSharedPreferences(activity)),
+                    release.apkFileName, release.versionName, release.apkSha256));
             AppToast.makeText(activity, R.string.update_download_started, AppToast.LENGTH_LONG).show();
         }
         catch (RuntimeException e) {
@@ -389,7 +398,22 @@ public final class UpdateChecker {
         String body = root.optString("body", "");
         String commitId = extractCommitId(body);
         return new ReleaseInfo(versionName, releasePageUrl, downloadUrl, fileName, commitId, body,
-                root.optBoolean("prerelease"));
+                root.optBoolean("prerelease"), parseSha256(selectedAsset.optString("digest")));
+    }
+
+    /** GitHub's checksum of a release file, "sha256:..."; null when it gives none. */
+    private static String parseSha256(String digest) {
+        return digest.matches("(?i)sha256:[0-9a-f]{64}") ? digest.substring("sha256:".length()) : null;
+    }
+
+    /** A mirror's word is not GitHub's: its links must lead to this project, its checksum counts for nothing. */
+    static ReleaseInfo fromMirror(ReleaseInfo release) {
+        String project = "https://github.com/Ainierheokami/moonlight-android/";
+        if (!release.releasePageUrl.startsWith(project) || !release.apkDownloadUrl.startsWith(project)) {
+            throw new IllegalArgumentException("Unexpected update URL from the mirror");
+        }
+        return new ReleaseInfo(release.versionName, release.releasePageUrl, release.apkDownloadUrl,
+                release.apkFileName, release.commitId, release.releaseBody, release.prerelease, null);
     }
 
     private static JSONObject selectApkAsset(JSONArray assets, boolean debugBuild) throws JSONException {
@@ -498,14 +522,17 @@ public final class UpdateChecker {
         final String commitId;
         final String releaseBody;
         final boolean prerelease;
+        final String apkSha256;
 
         ReleaseInfo(String versionName, String releasePageUrl, String apkDownloadUrl,
                     String apkFileName, String commitId) {
-            this(versionName, releasePageUrl, apkDownloadUrl, apkFileName, commitId, null, false);
+            this(versionName, releasePageUrl, apkDownloadUrl, apkFileName, commitId, null, false, null);
         }
 
         ReleaseInfo(String versionName, String releasePageUrl, String apkDownloadUrl,
-                    String apkFileName, String commitId, String releaseBody, boolean prerelease) {
+                    String apkFileName, String commitId, String releaseBody, boolean prerelease,
+                    String apkSha256) {
+            this.apkSha256 = apkSha256;
             this.releaseBody = releaseBody;
             this.prerelease = prerelease;
             this.versionName = versionName;

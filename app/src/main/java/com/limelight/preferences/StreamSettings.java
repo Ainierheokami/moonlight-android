@@ -41,7 +41,9 @@ import com.limelight.R;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.UiHelper;
+import com.limelight.utils.AppToast;
 import com.limelight.utils.UpdateChecker;
+import com.limelight.utils.UpdateMirror;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -661,6 +663,25 @@ public class StreamSettings extends Activity {
                 });
             }
 
+
+            Preference mirrorPreference = findPreference(UpdateMirror.PREF);
+            Preference customMirrorPreference = findPreference(UpdateMirror.CUSTOM_PREF);
+            if (mirrorPreference != null && customMirrorPreference != null) {
+                customMirrorPreference.setEnabled(UpdateMirror.CUSTOM.equals(
+                        ((ListPreference) mirrorPreference).getValue()));
+                mirrorPreference.setOnPreferenceChangeListener((preference, value) -> {
+                    customMirrorPreference.setEnabled(UpdateMirror.CUSTOM.equals(value));
+                    return true;
+                });
+                customMirrorPreference.setOnPreferenceChangeListener((preference, value) -> {
+                    String address = String.valueOf(value).trim();
+                    if (!address.isEmpty() && UpdateMirror.normalize(address) == null) {
+                        AppToast.makeText(getActivity(), R.string.update_mirror_invalid, AppToast.LENGTH_LONG).show();
+                        return false;
+                    }
+                    return true;
+                });
+            }
 
             Preference updateNowPreference = findPreference("check_for_updates");
             if (updateNowPreference != null) {

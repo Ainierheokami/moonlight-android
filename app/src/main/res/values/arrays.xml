@@ -104,6 +104,22 @@
         <item>prerelease</item>
     </string-array>
 
+    <!-- Free accelerators that answered on 2026-12-22; see UpdateMirror -->
+    <string-array name="update_mirror_names">
+        <item>@string/update_mirror_github</item>
+        <item>gh-proxy.org</item>
+        <item>gh-proxy.com</item>
+        <item>ghproxy.net</item>
+        <item>@string/update_mirror_custom</item>
+    </string-array>
+    <string-array name="update_mirror_values" translatable="false">
+        <item></item>
+        <item>https://gh-proxy.org/</item>
+        <item>https://gh-proxy.com/</item>
+        <item>https://ghproxy.net/</item>
+        <item>custom</item>
+    </string-array>
+
     <string-array name="audio_buffer_mode_names">
         <item>@string/audio_buffer_latency</item>
         <item>@string/audio_buffer_balanced</item>
