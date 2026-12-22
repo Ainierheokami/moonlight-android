@@ -134,7 +134,14 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         this.conn = conn;
         this.gestures = gestures;
         this.prefConfig = prefConfig;
-        this.deviceVibrator = (Vibrator) activityContext.getSystemService(Context.VIBRATOR_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            this.deviceVibratorManager = (VibratorManager) activityContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+            this.deviceVibrator = this.deviceVibratorManager.getDefaultVibrator();
+        }
+        else {
+            this.deviceVibratorManager = null;
+            this.deviceVibrator = (Vibrator) activityContext.getSystemService(Context.VIBRATOR_SERVICE);
+        }
         this.deviceSensorManager = (SensorManager) activityContext.getSystemService(Context.SENSOR_SERVICE);
         this.inputManager = (InputManager) activityContext.getSystemService(Context.INPUT_SERVICE);
         this.mainThreadHandler = new Handler(Looper.getMainLooper());
@@ -144,13 +151,6 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         this.backgroundHandlerThread = new HandlerThread("ControllerHandler");
         this.backgroundHandlerThread.start();
         this.backgroundThreadHandler = new Handler(backgroundHandlerThread.getLooper());
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            this.deviceVibratorManager = (VibratorManager) activityContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-        }
-        else {
-            this.deviceVibratorManager = null;
-        }
 
         this.sceManager = new SceManager(activityContext);
         this.sceManager.start();
@@ -815,6 +815,13 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                     context.hasRgbLed = true;
                     break;
                 }
+            }
+
+            // Light.hasRgbControl() was totally broken prior to Android 14.
+            // It always returned true because LIGHT_CAPABILITY_RGB was defined as 0,
+            // so we will just guess RGB is supported if it's a PlayStation controller.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && context.vendorId != 0x054c) {
+                context.hasRgbLed = false;
             }
         }
 
@@ -2334,15 +2341,10 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
                 // Ignore input devices without an RGB LED
                 if (deviceContext.controllerNumber == controllerNumber && deviceContext.hasRgbLed) {
-                    // Create a new light session if one doesn't already exist
-                    if (deviceContext.lightsSession == null) {
-                        deviceContext.lightsSession = deviceContext.inputDevice.getLightsManager().openSession();
-                    }
-
                     // Convert the RGB components into the integer value that LightState uses
                     int argbValue = 0xFF000000 | ((r << 16) & 0xFF0000) | ((g << 8) & 0xFF00) | (b & 0xFF);
                     deviceContext.ds5Lights.setColor(argbValue);
-                    deviceContext.ds5Lights.apply(deviceContext.inputDevice, deviceContext.lightsSession);
+                    deviceContext.postLights();
                 }
             }
         }
@@ -2366,10 +2368,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             if (deviceContext.controllerNumber != fields.getController() || !deviceContext.ds5Lights.take(fields)) {
                 continue;
             }
-            if (deviceContext.lightsSession == null) {
-                deviceContext.lightsSession = deviceContext.inputDevice.getLightsManager().openSession();
-            }
-            deviceContext.ds5Lights.apply(deviceContext.inputDevice, deviceContext.lightsSession);
+            deviceContext.postLights();
         }
     }
 
@@ -3001,7 +3000,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public InputDevice inputDevice;
 
         public boolean hasRgbLed;
-        public LightsManager.LightsSession lightsSession;
+        public volatile LightsManager.LightsSession lightsSession;
+        private volatile boolean destroyed;
         // Colour, brightness and player number together: a session request replaces the last one.
         public final com.limelight.heokami.ds5.Ds5Lights ds5Lights = new com.limelight.heokami.ds5.Ds5Lights();
 
@@ -3080,9 +3080,47 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             }
         };
 
+        // Opening a session and changing lights are Binder calls that can be slow enough for an ANR,
+        // and they throw when the controller has just gone away.
+        public final Runnable setLightsRunnable = new Runnable() {
+            @TargetApi(Build.VERSION_CODES.S)
+            @Override
+            public void run() {
+                if (destroyed) {
+                    return;
+                }
+                try {
+                    LightsRequest request = ds5Lights.buildRequest(inputDevice);
+                    if (request == null) {
+                        return;
+                    }
+                    LightsManager.LightsSession session = lightsSession;
+                    if (session == null) {
+                        session = inputDevice.getLightsManager().openSession();
+                        lightsSession = session;
+                    }
+                    session.requestLights(request);
+                    if (destroyed) {
+                        // destroy() may have run before the new session was stored
+                        session.close();
+                    }
+                } catch (RuntimeException e) {
+                    LimeLog.warning("Failed to update controller lights: " + e.getMessage());
+                }
+            }
+        };
+
+        public void postLights() {
+            backgroundThreadHandler.removeCallbacks(setLightsRunnable);
+            backgroundThreadHandler.post(setLightsRunnable);
+        }
+
         @Override
         public void destroy() {
             super.destroy();
+
+            destroyed = true;
+            backgroundThreadHandler.removeCallbacks(setLightsRunnable);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && vibratorManager != null) {
                 vibratorManager.cancel();
@@ -3102,7 +3140,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (lightsSession != null) {
-                    lightsSession.close();
+                    try {
+                        lightsSession.close();
+                    } catch (RuntimeException e) {
+                        LimeLog.warning("Failed to close controller lights: " + e.getMessage());
+                    }
                 }
             }
 
@@ -3270,6 +3312,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
 
             // Re-enable sensors on the new context
             enableSensors();
+
+            // The host won't resend the light state, and an update may still have been pending
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                this.ds5Lights.copyFrom(oldContext.ds5Lights);
+                postLights();
+            }
 
             // Refresh battery state and start the battery state polling again
             backgroundThreadHandler.post(batteryStateUpdateRunnable);
