@@ -31,6 +31,7 @@ public class StreamConfiguration {
     private boolean persistGamepadsAfterDisconnect;
     private boolean useVdd;
     private int customScreenMode;
+    private String physicalScreenMode = "";
     private int dynamicHdrCaps;
     private int dynamicHdrPreference;
     private int hdrTransfer;
@@ -82,6 +83,12 @@ public class StreamConfiguration {
 
         public StreamConfiguration.Builder setCustomScreenMode(int mode) {
             config.customScreenMode = mode;
+            return this;
+        }
+
+        /** "off", "artwork", or empty for the host's own setting. */
+        public StreamConfiguration.Builder setPhysicalScreenMode(String mode) {
+            config.physicalScreenMode = mode;
             return this;
         }
 
@@ -235,6 +242,10 @@ public class StreamConfiguration {
 
     public int getCustomScreenMode() {
         return customScreenMode;
+    }
+
+    public String getPhysicalScreenMode() {
+        return physicalScreenMode;
     }
 
     

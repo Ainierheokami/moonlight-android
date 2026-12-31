@@ -33,6 +33,7 @@ public class PreferenceConfiguration {
 
     static final String RESOLUTION_PREF_STRING = "list_resolution";
     static final String FPS_PREF_STRING = "list_fps";
+    public static final String AUTO_BITRATE_PREF_STRING = "checkbox_auto_bitrate";
     static final String BITRATE_PREF_STRING = "seekbar_bitrate_kbps";
     private static final String BITRATE_PREF_OLD_STRING = "seekbar_bitrate";
     private static final String STRETCH_PREF_STRING = "checkbox_stretch_video";
@@ -199,6 +200,8 @@ public class PreferenceConfiguration {
 
     public int width, height, fps;
     public int bitrate;
+    /** Lowers the bitrate while the network is bad; {@link #bitrate} is the upper limit. */
+    public boolean autoBitrate;
     public FormatOption videoFormat;
     public int deadzonePercentage;
     public int oscOpacity;
@@ -246,6 +249,8 @@ public class PreferenceConfiguration {
     public boolean showOfflinePcs;
     /** Host display to stream and its screen combination; see {@link HostDisplayStore}. */
     public HostDisplaySelection hostDisplay;
+    /** See {@link HostDisplayStore#physicalScreen}. */
+    public String hostPhysicalScreen;
     public boolean streamEnhanceRotationSync;
     public boolean streamEnhanceSuppressVideo;
     public boolean forceResumeCurrentSession;
@@ -714,6 +719,7 @@ public class PreferenceConfiguration {
         if (config.bitrate == 0) {
             config.bitrate = getDefaultBitrate(context);
         }
+        config.autoBitrate = prefs.getBoolean(AUTO_BITRATE_PREF_STRING, false);
 
         String audioConfig = prefs.getString(AUDIO_CONFIG_PREF_STRING, DEFAULT_AUDIO_CONFIG);
         if (audioConfig.equals("71")) {
@@ -783,6 +789,7 @@ public class PreferenceConfiguration {
         config.gamepadMotionSensorsFallbackToDevice = prefs.getBoolean(GAMEPAD_MOTION_FALLBACK_PREF_STRING, DEFAULT_GAMEPAD_MOTION_FALLBACK);
         config.showOfflinePcs = prefs.getBoolean(SHOW_OFFLINE_PCS_PREF_STRING, DEFAULT_SHOW_OFFLINE_PCS);
         config.hostDisplay = HostDisplayStore.load(prefs);
+        config.hostPhysicalScreen = HostDisplayStore.physicalScreen(prefs);
         config.streamEnhanceRotationSync = prefs.getBoolean(STREAM_ENHANCE_ROTATION_SYNC_PREF_STRING, DEFAULT_STREAM_ENHANCE_ROTATION_SYNC);
         config.streamEnhanceSuppressVideo = prefs.getBoolean(STREAM_ENHANCE_SUPPRESS_VIDEO_PREF_STRING, DEFAULT_STREAM_ENHANCE_SUPPRESS_VIDEO);
         config.forceResumeCurrentSession = prefs.getBoolean(FORCE_RESUME_CURRENT_SESSION_PREF_STRING, DEFAULT_FORCE_RESUME_CURRENT_SESSION);

@@ -328,10 +328,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     private WifiManager.WifiLock lowLatencyWifiLock;
 
     private boolean connectedToUsbDriverService = false;
+    private UsbDriverService.UsbDriverBinder usbDriverBinder;
     private ServiceConnection usbDriverServiceConnection = new ServiceConnection() {
         @Override
         public void onServiceConnected(ComponentName componentName, IBinder iBinder) {
             UsbDriverService.UsbDriverBinder binder = (UsbDriverService.UsbDriverBinder) iBinder;
+            usbDriverBinder = binder;
             binder.setListener(controllerHandler);
             binder.setStateListener(Game.this);
             binder.start();
@@ -341,6 +343,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         @Override
         public void onServiceDisconnected(ComponentName componentName) {
             connectedToUsbDriverService = false;
+            usbDriverBinder = null;
         }
     };
 
@@ -943,6 +946,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setEnableSops(prefConfig.enableSops)
                 .setUseVdd(prefConfig.hostDisplay.getUseVdd())
                 .setCustomScreenMode(prefConfig.hostDisplay.getScreenMode())
+                .setPhysicalScreenMode(prefConfig.hostPhysicalScreen)
                 .enableLocalAudioPlayback(prefConfig.playHostAudio)
                 .setMaxPacketSize(1392)
                 .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO) // NvConnection will perform LAN and VPN detection
@@ -1654,6 +1658,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             easyTierStreamAddress = null;
         }
         stopIdleDisconnectMonitor();
+        com.limelight.heokami.bitrate.AutoBitrate.end();
         com.limelight.heokami.screen2.SecondScreenPanel.closeAny();
         if (touchTestPanel != null) {
             touchTestPanel.dismiss();
@@ -1700,6 +1705,16 @@ public class Game extends Activity implements SurfaceHolder.Callback,
     }
 
 
+    /**
+     * Ends the current handler with its connection. It stays referenced, ignoring input, until the next
+     * connection creates its own. Main thread.
+     */
+    private void releaseControllerHandler() {
+        if (controllerHandler != null) {
+            controllerHandler.destroy();
+        }
+    }
+
     private void suspendConnection() {
         cancelBackgroundTimeout();
         com.limelight.heokami.screen2.SecondScreenPanel.onMainStream(false);
@@ -1728,11 +1743,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             }
         } catch (Exception ignored) {}
         try {
-            // 先暂停控制器
-            if (controllerHandler != null) {
-                Log.i("MoonReconnect", "[Game] suspendConnection: controllerHandler.pause()");
-                controllerHandler.pause();
-            }
+            // The reconnect creates a new handler.
+            releaseControllerHandler();
 
             // 完全停止连接
             if (conn != null) {
@@ -1798,9 +1810,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         if (isFinishing()) {
             captureLastFrameForComputer();
             Log.i("MoonReconnect", "[Game] onPause: stopping controller and input");
-            if (controllerHandler != null) {
-                controllerHandler.stop();
-            }
+            releaseControllerHandler();
             setInputGrabState(false);
             
             // 如果正在结束，立即执行挂起逻辑（虽然 onStop 也会处理，但为了安全）
@@ -3628,9 +3638,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
 
         stopScreenshotPrecache();
         setInputGrabState(false);
-        if (controllerHandler != null) {
-            controllerHandler.stop();
-        }
+        releaseControllerHandler();
 
         com.limelight.heokami.screen2.SecondScreenPanel.onMainStream(false);
         final NvConnection failedConnection = conn;
@@ -3997,10 +4005,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             connecting = connected = false;
             updatePipAutoEnter();
 
-            // 只有在不是后台挂起状态时才停止输入处理
-            if (!isBackgroundSuspended && controllerHandler != null) {
-                controllerHandler.stop();
-            }
+            releaseControllerHandler();
 
             // Update GameManager state to indicate we're no longer in game
             UiHelper.notifyStreamEnded(this);
@@ -4613,7 +4618,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
                 // Stop processing controller input
-                controllerHandler.stop();
+                releaseControllerHandler();
 
                 // Ungrab input
                 setInputGrabState(false);
@@ -4680,10 +4685,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 // Let the display go to sleep now
                 getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
-                // Stop processing controller input (only if not in background suspension)
-                if (!isBackgroundSuspended) {
-                    controllerHandler.stop();
-                }
+                // Stop processing controller input
+                releaseControllerHandler();
 
                 // Ungrab input
                 setInputGrabState(false);
@@ -4774,7 +4777,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
 
                 if (connectionStatus == MoonBridge.CONN_STATUS_POOR) {
-                    if (prefConfig.bitrate > 5000) {
+                    // With automatic bitrate there is nothing left for the user to reduce.
+                    if (prefConfig.bitrate > 5000 && !com.limelight.heokami.bitrate.AutoBitrate.isActive()) {
                         notificationOverlayView.setText(getResources().getString(R.string.slow_connection_msg));
                     }
                     else {
@@ -4790,6 +4794,15 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 if (!isHidingOverlays) {
                     notificationOverlayView.setVisibility(requestedNotificationOverlayVisibility);
                 }
+            }
+        });
+    }
+
+    /** Any thread. */
+    public void showAutoBitrateUnsupported() {
+        runOnUiThread(() -> {
+            if (!isFinishing()) {
+                AppToast.makeText(this, R.string.auto_bitrate_unsupported, AppToast.LENGTH_LONG).show();
             }
         });
     }
@@ -4846,6 +4859,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 }
                 setupStreamRotationSync();
                 startIdleDisconnectMonitor();
+                if (conn != null && !touchTestMode) {
+                    com.limelight.heokami.bitrate.AutoBitrate.onConnected(conn, prefConfig.autoBitrate,
+                            Game.this::showAutoBitrateUnsupported);
+                }
 
                 // Hide the mouse cursor now after a short delay.
                 // Doing it before dismissing the spinner seems to be undone
@@ -6062,6 +6079,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             .setEnableSops(prefConfig.enableSops)
             .setUseVdd(prefConfig.hostDisplay.getUseVdd())
             .setCustomScreenMode(prefConfig.hostDisplay.getScreenMode())
+            .setPhysicalScreenMode(prefConfig.hostPhysicalScreen)
             .enableLocalAudioPlayback(prefConfig.playHostAudio)
             .setMaxPacketSize(1392)
             .setRemoteConfiguration(StreamConfiguration.STREAM_CFG_AUTO)
@@ -6102,7 +6120,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         screenshotCaptureRequested = false;
 
         // 重新初始化 controllerHandler
+        releaseControllerHandler();
         controllerHandler = new ControllerHandler(this, conn, this, prefConfig);
+        if (usbDriverBinder != null) {
+            // Reports the USB gamepads that are already there to the new handler.
+            usbDriverBinder.setListener(controllerHandler);
+        }
         // The keyboard layouts do not depend on the connection, and follow device changes by themselves.
         if (keyboardTranslator == null) {
             keyboardTranslator = new KeyboardTranslator();

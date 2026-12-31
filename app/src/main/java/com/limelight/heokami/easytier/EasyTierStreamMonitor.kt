@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import com.limelight.heokami.bitrate.AutoBitrate
 import com.limelight.LimeLog
 import com.limelight.R
 import com.limelight.heokami.TemplateRenderer
@@ -216,7 +217,8 @@ object EasyTierStreamMonitor {
             return
         }
         lossyWindows = if (framesLost * 100f / totalFrames >= RELAY_LOSS_PERCENT) lossyWindows + 1 else 0
-        if (lossyWindows >= RELAY_LOSS_WINDOWS) {
+        // Automatic bitrate already does what the hint asks for.
+        if (lossyWindows >= RELAY_LOSS_WINDOWS && !AutoBitrate.isActive()) {
             hinted = true
             notice(R.string.easytier_relay_bitrate_hint, null, AppToast.LENGTH_LONG)
         }

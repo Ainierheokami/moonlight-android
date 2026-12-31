@@ -267,4 +267,16 @@
         <item>4</item>
         <item>3</item>
     </string-array>
+
+    <!-- Foundation Sunshine physicalScreenMode; empty leaves it to the host. -->
+    <string-array name="host_physical_screen_names">
+        <item>@string/screen_mode_host_default</item>
+        <item>@string/physical_screen_off</item>
+        <item>@string/physical_screen_artwork</item>
+    </string-array>
+    <string-array name="host_physical_screen_values" translatable="false">
+        <item></item>
+        <item>off</item>
+        <item>artwork</item>
+    </string-array>
 </resources>

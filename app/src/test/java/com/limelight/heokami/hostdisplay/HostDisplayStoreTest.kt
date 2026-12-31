@@ -69,6 +69,14 @@ class HostDisplayStoreTest {
     }
 
     @Test
+    fun physicalScreenOnlyPassesWhatTheHostAccepts() {
+        assertEquals("", HostDisplayStore.physicalScreen(FakePrefs()))
+        assertEquals("off", HostDisplayStore.physicalScreen(FakePrefs("list_host_physical_screen" to "off")))
+        assertEquals("artwork", HostDisplayStore.physicalScreen(FakePrefs("list_host_physical_screen" to "artwork")))
+        assertEquals("", HostDisplayStore.physicalScreen(FakePrefs("list_host_physical_screen" to "other")))
+    }
+
+    @Test
     fun relaunchOnlyWhenWhatTheHostGetsChanges() {
         val a = HostDisplaySelection("{guid}", false, ScreenMode.PRIMARY, "A")
         assertFalse(a.copy(label = "renamed").needsRelaunchFrom(a))

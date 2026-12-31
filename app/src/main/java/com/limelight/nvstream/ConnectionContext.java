@@ -20,6 +20,8 @@ public class ConnectionContext {
     public String serverAppVersion;
     public String serverGfeVersion;
     public int serverCodecModeSupport;
+    /** Foundation Sunshine can darken or cover its physical screens (physicalScreenMode). */
+    public boolean serverPhysicalScreenModes;
 
     // This is the sessionUrl0 tag from /resume and /launch
     public String rtspSessionUrl;

@@ -27,6 +27,8 @@ Get the `release` APK for normal use. The `debug` APK is for troubleshooting and
 ### 🖥️ Multiple Displays
 *   **Switch the streamed display** [Foundation]: move to another monitor of the host, or a virtual display, while streaming.
 *   **Display switch buttons** [Foundation] [Testing]: give a virtual keyboard button a "switch streamed display" step: ask each time, next display, or one fixed display.
+*   **Automatic bitrate** [Foundation] [Testing]: lowers the bitrate while the network is bad and raises it again afterwards. Off by default.
+*   **Hide the host's physical screens** [Foundation] [Testing]: turn them off or show a privacy picture while streaming. Needs Foundation Sunshine 2026.12 or later on Windows.
 *   **Display scaling (DPI)** [Foundation]: adjust the host display's DPI from the phone, saved per host.
 
 ### ⌨️ Virtual Keyboard, Macros & Hotkeys

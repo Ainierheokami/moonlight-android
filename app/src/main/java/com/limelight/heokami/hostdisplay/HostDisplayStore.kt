@@ -13,6 +13,7 @@ object HostDisplayStore {
     const val KEY_DISPLAY = "edittext_stream_enhance_display_name"
     const val KEY_USE_VDD = "checkbox_stream_enhance_use_vdd"
     const val KEY_SCREEN_MODE = "list_host_screen_combination"
+    const val KEY_PHYSICAL_SCREEN = "list_host_physical_screen"
     const val KEY_LABEL = "host_display_label"
 
     /** Device id of a physical display seen earlier; offered when the host lists none. */
@@ -42,6 +43,11 @@ object HostDisplayStore {
             label = prefs.getString(KEY_LABEL, "").orEmpty(),
         )
     }
+
+    /** What the host's physical screens do while streaming: "off", "artwork", or "" for the host's setting. */
+    @JvmStatic
+    fun physicalScreen(prefs: SharedPreferences): String =
+        prefs.getString(KEY_PHYSICAL_SCREEN, "").takeIf { it == "off" || it == "artwork" }.orEmpty()
 
     @JvmStatic
     fun save(context: Context, selection: HostDisplaySelection) = save(prefs(context), selection)

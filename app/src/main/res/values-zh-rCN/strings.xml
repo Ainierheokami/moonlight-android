@@ -256,6 +256,13 @@
     <string name="pcview_menu_header_online">在线</string>
     <string name="resolution_prefix_native">本地</string>
     <string name="suffix_seekbar_bitrate_mbps">Mbps</string>
+    <string name="title_auto_bitrate">自动码率</string>
+    <string name="summary_auto_bitrate">网络变差时自动降低码率，恢复后再升回来，最高不超过上面设的视频码率。需要基地版 Sunshine。</string>
+    <string name="auto_bitrate_unsupported">这台主机不支持串流中改码率，自动码率没有生效。</string>
+    <string name="game_menu_auto_bitrate">自动码率</string>
+    <string name="game_menu_auto_bitrate_now">当前 %1$.1f Mbps，最高 %2$.1f Mbps</string>
+    <string name="game_menu_auto_bitrate_checking">正在检查主机…</string>
+    <string name="perf_overlay_auto_bitrate">自动码率： %1$.1f Mbps</string>
     <string name="text_native_res_dialog">流媒体服务器可能不支持原始分辨率或者 FPS。您可能需要手动为主机配置匹配的自定义显示模式。
 \n
 \n如果您选择在 NVIDIA 控制面板中创建与屏幕设置相匹配的自定义分辨率，请确保您已阅读并理解 NVIDIA 关于显示器可能损坏、电脑不稳定和其他潜在问题的警告。
@@ -580,6 +587,12 @@
     <string name="pcview_menu_stream_enhance">串流增强</string>
     <string name="title_host_screen_combination">屏幕组合</string>
     <string name="summary_host_screen_combination">串流时 Foundation Sunshine 如何排列主机显示器。</string>
+    <string name="title_host_physical_screen">主机实体屏</string>
+    <string name="summary_host_physical_screen">串流时不让旁人看到电脑画面，下次连接时生效。需要 Windows 基地版 2026.12 或更新版本。</string>
+    <string name="physical_screen_off">熄灭实体屏（改用虚拟显示器）</string>
+    <string name="physical_screen_artwork">显示隐私图片（在 Sunshine 里选）</string>
+    <string name="physical_screen_unsupported">这台主机不支持隐藏实体屏，串流时电脑屏幕仍然可见。</string>
+    <string name="physical_screen_conflict">这台主机上还有另一个串流，它的实体屏设置不同。请先断开那个串流，或改成相同的设置。</string>
     <string name="stream_enhance_screen_mode_value">屏幕组合：%1$s</string>
     <string name="stream_enhance_host_default">跟随主机（默认显示器）</string>
     <string name="stream_enhance_saved_display">已保存：%1$s</string>

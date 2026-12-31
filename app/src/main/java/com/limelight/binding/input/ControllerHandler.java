@@ -124,7 +124,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     private final HandlerThread backgroundHandlerThread;
     private final Handler backgroundThreadHandler;
     private boolean hasGameController;
-    private boolean stopped = false;
+    private volatile boolean stopped = false;
+    private boolean destroyed = false;
 
     private final PreferenceConfiguration prefConfig;
     private short currentControllers, initialControllers;
@@ -290,30 +291,16 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         deviceVibrator.cancel();
     }
 
+    /** Stops for good and frees the handler's thread. Every connection gets a new handler; safe to call again. */
     public void destroy() {
-        if (!stopped) {
-            stop();
-        }
-
-        sceManager.stop();
-        backgroundHandlerThread.quit();
-    }
-
-    public void pause() {
-        Log.i("MoonDebug", "[ControllerHandler] pause() called - stopped: " + stopped);
-        if (stopped) {
+        if (destroyed) {
             return;
         }
+        destroyed = true;
 
-        // 暂停传感器
-        for (int i = 0; i < inputDeviceContexts.size(); i++) {
-            InputDeviceContext deviceContext = inputDeviceContexts.valueAt(i);
-            deviceContext.disableSensors();
-        }
-
-        // 暂停震动
-        deviceVibrator.cancel();
-        Log.i("MoonDebug", "[ControllerHandler] paused");
+        stop();
+        sceManager.stop();
+        backgroundHandlerThread.quitSafely();
     }
 
     public void resume() {
@@ -1235,6 +1222,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     private void sendControllerInputPacket(GenericControllerContext originalContext) {
+        // USB drivers and on-screen controls may still call a handler whose connection is over. Packets go
+        // through the one native connection, so they would reach the next one with the wrong numbers.
+        if (stopped) {
+            return;
+        }
+
         assignControllerNumberIfNeeded(originalContext);
 
         // Take the context's controller number and fuse all inputs with the same number

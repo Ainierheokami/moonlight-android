@@ -726,6 +726,11 @@ public class NvHTTP {
         }
     }
     
+    /** Foundation Sunshine on Windows since 2026-12: accepts physicalScreenMode. */
+    public boolean supportsPhysicalScreenModes(String serverInfo) throws XmlPullParserException, IOException {
+        return "1".equals(getXmlString(serverInfo, "FoundationPhysicalScreenModes", false));
+    }
+
     public String getGpuType(String serverInfo) throws XmlPullParserException, IOException {
         // ServerCodecModeSupport wasn't present on old GFE versions
         return getXmlString(serverInfo, "gputype", false);
@@ -1617,6 +1622,28 @@ public class NvHTTP {
         String xmlStr = openHttpConnectionToString(httpClientLongConnectNoReadTimeout, getHttpsUrl(true),
                 "bitrate", "bitrate=" + bitrateKbps);
         return !getXmlString(xmlStr, "bitrate", true).equals("0");
+    }
+
+    /**
+     * Foundation Sunshine: hosts with this endpoint change the bitrate of a running stream.
+     * @return the host's bitrate limit in Kbps (0 for none), or -1 when the host has no such endpoint
+     */
+    public int getRuntimeBitrateLimit() throws IOException {
+        HttpUrl url = getHttpsUrl(true).newBuilder().addPathSegments("api/abr/capabilities").build();
+        Request request = new Request.Builder().url(url).get().build();
+        try (Response response = performAndroidTlsHack(httpClientLongConnectTimeout).newCall(request).execute()) {
+            ResponseBody body = response.body();
+            if (response.code() == 404) {
+                return -1;
+            }
+            if (!response.isSuccessful() || body == null) {
+                throw new HostHttpResponseException(response.code(), response.message());
+            }
+            JSONObject json = new JSONObject(body.string());
+            return json.optBoolean("supported", false) ? Math.max(0, json.optInt("hostMaxBitrate", 0)) : -1;
+        } catch (JSONException e) {
+            throw new IOException("Failed to parse bitrate capabilities: " + e.getMessage(), e);
+        }
     }
 
     public boolean rotateDisplay(int angle, String displayName) throws IOException, XmlPullParserException {

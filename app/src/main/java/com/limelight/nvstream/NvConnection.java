@@ -1,5 +1,6 @@
 package com.limelight.nvstream;
 
+import com.limelight.R;
 import com.limelight.utils.AppExecutors;
 import android.app.ActivityManager;
 import android.content.Context;
@@ -61,6 +62,8 @@ public class NvConnection {
     private volatile BackgroundStreamMode backgroundMode = BackgroundStreamMode.OFF;
     // Guarded by MoonBridge.class, shared with connection teardown and manual bitrate changes.
     private boolean bitrateCapped;
+    /** What the automatic bitrate uses instead of the user's own bitrate, 0 for none. */
+    private volatile int autoBitrateKbps;
     private final boolean isMonkey;
     /** Joins the app this client already streams, as a second session with another display. */
     private boolean additionalSession;
@@ -337,6 +340,11 @@ public class NvConnection {
         }
 
         context.serverCodecModeSupport = (int)h.getServerCodecModeSupport(serverInfo);
+        context.serverPhysicalScreenModes = h.supportsPhysicalScreenModes(serverInfo);
+        if (!context.serverPhysicalScreenModes && !context.streamConfig.getPhysicalScreenMode().isEmpty()) {
+            // A privacy setting that has no effect must not go unnoticed.
+            context.connListener.displayTransientMessage(appContext.getString(R.string.physical_screen_unsupported));
+        }
 
         context.negotiatedHdr = (context.streamConfig.getSupportedVideoFormats() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0;
         if ((context.serverCodecModeSupport & 0x20200) == 0 && context.negotiatedHdr) {
@@ -439,6 +447,11 @@ public class NvConnection {
                 else if (e.getErrorCode() == 525) {
                     context.connListener.displayMessage("The application is minimized. Resume it on the PC manually or " +
                             "quit the session and start streaming again.");
+                    return false;
+                }
+                else if (e.getErrorCode() == 409 && !context.streamConfig.getPhysicalScreenMode().isEmpty()
+                        && String.valueOf(e.getErrorMessage()).contains("physical screen mode")) {
+                    context.connListener.displayMessage(appContext.getString(R.string.physical_screen_conflict));
                     return false;
                 } else {
                     throw e;
@@ -676,6 +689,49 @@ public class NvConnection {
         return context.streamConfig.getBitrate();
     }
 
+    public int getAutoBitrate() {
+        return autoBitrateKbps;
+    }
+
+    /** The bitrate of the visible stream; {@link #getCurrentBitrate} stays the user's own choice. */
+    private int foregroundBitrate() {
+        int auto = autoBitrateKbps;
+        return auto > 0 ? auto : getCurrentBitrate();
+    }
+
+    /** Uses this bitrate from now on without touching the user's own; 0 goes back to that one. */
+    public void setAutoBitrate(int bitrateKbps) {
+        autoBitrateKbps = bitrateKbps;
+        AppExecutors.execute(() -> {
+            synchronized (MoonBridge.class) {
+                if (stopping.get() || !connectionPermitHeld.get()) {
+                    return;
+                }
+                // Read here: of two quick changes the last one has to win.
+                int normal = foregroundBitrate();
+                int target = backgroundMode.bitrateKbps(normal);
+                int result = MoonBridge.sendDynamicBitrate(target);
+                if (result == 0) {
+                    bitrateCapped = target < normal;
+                } else {
+                    LimeLog.warning("Automatic bitrate request failed: " + result);
+                }
+            }
+        });
+    }
+
+    /**
+     * Blocking: whether the bitrate of a running stream can follow the network on this host.
+     * @return the host's own bitrate limit (0 for none), or -1 when the host cannot do it
+     */
+    public int queryAutoBitrateLimit() throws IOException {
+        if (context.isNvidiaServerSoftware) {
+            return -1;
+        }
+        return new NvHTTP(context.serverAddress, context.httpsPort, uniqueId, context.serverCert, cryptoProvider)
+                .getRuntimeBitrateLimit();
+    }
+
     public boolean isNvidiaServerSoftware() {
         return context.isNvidiaServerSoftware;
     }
@@ -756,7 +812,7 @@ public class NvConnection {
                 if (stopping.get() || !connectionPermitHeld.get() || backgroundMode != mode) {
                     return;
                 }
-                int normal = getCurrentBitrate();
+                int normal = foregroundBitrate();
                 int target = mode.bitrateKbps(normal);
                 if (mode != BackgroundStreamMode.OFF) {
                     MoonBridge.setDecodePaused(true, mode == BackgroundStreamMode.SILENT);
@@ -795,6 +851,7 @@ public class NvConnection {
                         if (result == 0) {
                             bitrateCapped = target < bitrateKbps;
                             context.streamConfig.setBitrate(bitrateKbps);
+                            autoBitrateKbps = 0;
                         }
                     }
                     if (result == 0) {

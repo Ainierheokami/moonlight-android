@@ -2055,6 +2055,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             // Relayed through EasyTier and dropping frames: it may suggest a lower bitrate.
             com.limelight.heokami.easytier.EasyTierStreamMonitor.onVideoWindow(
                     activeWindowVideoStats.framesLost, activeWindowVideoStats.totalFrames);
+            com.limelight.heokami.bitrate.AutoBitrate.onVideoWindow(
+                    activeWindowVideoStats.framesLost, activeWindowVideoStats.totalFrames);
             if (prefs.enablePerfOverlay || prefs.enableSimplifyPerfOverlay) {
                 VideoStats lastTwo = new VideoStats();
                 lastTwo.add(lastWindowVideoStats);
@@ -2100,6 +2102,10 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                                 (float)lastTwo.totalHostProcessingLatency / 10 / lastTwo.framesWithHostProcessingLatency)).append('\n');
                     }
                     sb.append(context.getString(R.string.perf_overlay_dectime, decodeTimeMs));
+                    int autoBitrateKbps = com.limelight.heokami.bitrate.AutoBitrate.currentKbps();
+                    if (autoBitrateKbps > 0) {
+                        sb.append('\n').append(context.getString(R.string.perf_overlay_auto_bitrate, autoBitrateKbps / 1000f));
+                    }
                     String easyTierLine = com.limelight.heokami.easytier.EasyTierStreamMonitor.overlayLine(context);
                     if (easyTierLine != null) {
                         sb.append('\n').append(easyTierLine);

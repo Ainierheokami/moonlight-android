@@ -173,6 +173,13 @@
     <string name="title_seekbar_bitrate">Video bitrate</string>
     <string name="summary_seekbar_bitrate">Increase for better image quality. Decrease to improve performance on slower connections.</string>
     <string name="suffix_seekbar_bitrate_mbps">Mbps</string>
+    <string name="title_auto_bitrate">Automatic bitrate</string>
+    <string name="summary_auto_bitrate">Lowers the bitrate when the network gets worse and raises it again afterwards, never above the video bitrate set here. Needs Foundation Sunshine.</string>
+    <string name="auto_bitrate_unsupported">This host cannot change the bitrate while streaming, so automatic bitrate stays off.</string>
+    <string name="game_menu_auto_bitrate">Automatic</string>
+    <string name="game_menu_auto_bitrate_now">Now %1$.1f Mbps, at most %2$.1f Mbps</string>
+    <string name="game_menu_auto_bitrate_checking">Checking the host…</string>
+    <string name="perf_overlay_auto_bitrate">Automatic bitrate: %1$.1f Mbps</string>
     <string name="title_checkbox_stretch_video">Stretch video to full-screen</string>
     <string name="title_checkbox_center_video">Center video to full-screen</string>
     <string name="resolution_prefix_native">Native</string>
@@ -655,6 +662,12 @@
     <string name="pcview_menu_stream_enhance">Stream enhancement</string>
     <string name="title_host_screen_combination">Screen combination</string>
     <string name="summary_host_screen_combination">How Foundation Sunshine arranges the host displays for the stream.</string>
+    <string name="title_host_physical_screen">Host\'s physical screens</string>
+    <string name="summary_host_physical_screen">Hide the PC\'s picture from people nearby. Applies from the next connection. Needs Foundation Sunshine 2026.12 or later on Windows.</string>
+    <string name="physical_screen_off">Turn them off (streams a virtual display)</string>
+    <string name="physical_screen_artwork">Show a privacy picture (chosen in Sunshine)</string>
+    <string name="physical_screen_unsupported">This host cannot hide its physical screens. They stay visible while streaming.</string>
+    <string name="physical_screen_conflict">Another stream is running on this host with a different setting for its physical screens. Disconnect it first, or choose the same setting.</string>
     <string name="stream_enhance_screen_mode_value">Screen combination: %1$s</string>
     <string name="stream_enhance_host_default">Host default display</string>
     <string name="stream_enhance_saved_display">Saved: %1$s</string>
