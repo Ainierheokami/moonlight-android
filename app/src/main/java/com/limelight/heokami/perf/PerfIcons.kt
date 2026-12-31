@@ -46,7 +46,7 @@ object PerfIcons {
 
     /** Names for the template help, in a sensible order. */
     @JvmField
-    val NAMES = listOf("fps", "decoder", "screen", "time", "latency", "net", "loss", "down", "up", "traffic", "route", "mic")
+    val NAMES = listOf("fps", "decoder", "screen", "time", "latency", "net", "loss", "down", "up", "traffic", "hdr", "route", "mic")
 
     private val plain = mapOf(
         "fps" to R.drawable.ic_perf_fps,
@@ -56,6 +56,7 @@ object PerfIcons {
         "down" to R.drawable.ic_perf_down,
         "up" to R.drawable.ic_perf_up,
         "traffic" to R.drawable.ic_perf_traffic,
+        "hdr" to R.drawable.ic_perf_hdr,
     )
 
     /** What the state icons show; mic: [MIC_OFF], [MIC_ON] or [MIC_MUTED]. */

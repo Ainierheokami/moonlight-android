@@ -14,7 +14,9 @@ object TemplateRenderer {
     const val FLAG_RELAY = "relay"
     /** The Foundation microphone is on; `@mic` (filled in live by the stream screen) shows its level. */
     const val FLAG_MIC = "mic"
-    private val KNOWN_FLAGS = setOf(FLAG_EASYTIER, FLAG_DIRECT, FLAG_RELAY, FLAG_MIC)
+    /** HDR is on in the settings; `@data19` tells what the picture really is. */
+    const val FLAG_HDR = "hdr"
+    private val KNOWN_FLAGS = setOf(FLAG_EASYTIER, FLAG_DIRECT, FLAG_RELAY, FLAG_MIC, FLAG_HDR)
 
     private val OPTIONAL_PART = Regex("""\{(!?)([A-Za-z]+):([^{}]*)\}""")
 

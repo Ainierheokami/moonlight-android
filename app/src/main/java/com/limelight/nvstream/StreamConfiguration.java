@@ -31,6 +31,10 @@ public class StreamConfiguration {
     private boolean persistGamepadsAfterDisconnect;
     private boolean useVdd;
     private int customScreenMode;
+    private int dynamicHdrCaps;
+    private int dynamicHdrPreference;
+    private int hdrTransfer;
+    private String hdrBrightnessQuery = "";
 
     public static class Builder {
         private StreamConfiguration config = new StreamConfiguration();
@@ -144,6 +148,20 @@ public class StreamConfiguration {
 
         public StreamConfiguration.Builder setColorSpace(int colorSpace) {
             config.colorSpace = colorSpace;
+            return this;
+        }
+
+        /** The HDR format to ask for, see HdrFormat; transfer: 0 PQ, 1 HLG. */
+        public StreamConfiguration.Builder setDynamicHdr(int caps, int preference, int transfer) {
+            config.hdrTransfer = transfer;
+            config.dynamicHdrCaps = caps;
+            config.dynamicHdrPreference = preference;
+            return this;
+        }
+
+        /** The screen's brightness range as launch parameters; only sent when streaming HDR. */
+        public StreamConfiguration.Builder setHdrBrightnessQuery(String query) {
+            config.hdrBrightnessQuery = query;
             return this;
         }
 
@@ -270,5 +288,21 @@ public class StreamConfiguration {
 
     public int getColorSpace() {
         return colorSpace;
+    }
+
+    public int getDynamicHdrCaps() {
+        return dynamicHdrCaps;
+    }
+
+    public int getDynamicHdrPreference() {
+        return dynamicHdrPreference;
+    }
+
+    public int getHdrTransfer() {
+        return hdrTransfer;
+    }
+
+    public String getHdrBrightnessQuery() {
+        return hdrBrightnessQuery;
     }
 }

@@ -26,4 +26,11 @@ class TemplateRendererTest {
         assertEquals("{x:y} 直连", TemplateRenderer.render("{x:y} @data14", data, emptySet()))
         assertEquals("60", TemplateRenderer.render("@data1", data))
     }
+
+    @Test
+    fun hdrPart() {
+        val hdr = mapOf("@data1" to "60", "@data19" to "HDR10+")
+        assertEquals("60 HDR10+", TemplateRenderer.render("@data1{hdr: @data19}", hdr, setOf("hdr")))
+        assertEquals("60", TemplateRenderer.render("@data1{hdr: @data19}", hdr, emptySet()))
+    }
 }

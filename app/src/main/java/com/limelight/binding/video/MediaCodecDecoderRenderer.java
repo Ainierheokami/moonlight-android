@@ -16,6 +16,9 @@ import org.jcodec.codecs.h264.io.model.VUIParameters;
 import com.limelight.BuildConfig;
 import com.limelight.LimeLog;
 import com.limelight.R;
+import com.limelight.heokami.hdr.DolbyVision;
+import com.limelight.heokami.hdr.HdrFormat;
+import com.limelight.heokami.hdr.HdrSupport;
 import com.limelight.nvstream.av.video.VideoDecoderRenderer;
 import com.limelight.nvstream.jni.MoonBridge;
 import com.limelight.preferences.PreferenceConfiguration;
@@ -68,7 +71,26 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     private final ArrayList<byte[]> spsBuffers = new ArrayList<>();
     private final ArrayList<byte[]> ppsBuffers = new ArrayList<>();
     private boolean submittedCsd;
-    private byte[] currentHdrMetadata;
+    private volatile byte[] currentHdrMetadata;
+    // The host's display is in HDR mode: a 10-bit stream then carries BT.2020 PQ, otherwise SDR.
+    private volatile boolean hostHdrActive;
+    // What the host was asked for; it may answer with less.
+    private HdrFormat hdrFormat = HdrFormat.HDR10;
+    private boolean hdr10PlusReported;
+    private boolean hdr10PlusConfigured;
+    private boolean hostHdrKnown;
+
+    // Dolby Vision goes through a decoder of its own. When that one fails or shows nothing, the same
+    // stream continues on the HEVC decoder, which skips the Dolby data.
+    private static final int DOLBY_VISION_OUTPUT_TIMEOUT_MS = 2000;
+    private volatile boolean dolbyVisionConfigured;
+    private String dolbyVisionDecoderName;
+    private boolean dolbyVisionFailed;
+    private boolean dolbyVisionProven;
+    private long dolbyVisionFirstInputMs;
+    private int framesOutAtConfigure;
+    // The next recovery must pick the decoder again instead of restarting the current one.
+    private volatile boolean recreateDecoder;
 
     private int nextInputBufferIndex = -1;
     private ByteBuffer nextInputBuffer;
@@ -554,6 +576,61 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return false;
     }
 
+    /** Every decoder that may get the 10-bit stream also reads HDR10+ metadata. */
+    public boolean isHdr10PlusSupported() {
+        boolean hevc = isHevcMain10Hdr10Supported();
+        boolean av1 = isAv1Main10Supported();
+        return (hevc || av1) &&
+                (!hevc || HdrSupport.decoderSupportsHdr10Plus(hevcDecoder, "video/hevc")) &&
+                (!av1 || HdrSupport.decoderSupportsHdr10Plus(av1Decoder, "video/av01"));
+    }
+
+    /** The HDR format the host is asked for, and whether it was told we read HDR10+. Call before the connection starts. */
+    public void setHdrFormat(HdrFormat format, boolean hdr10PlusReported) {
+        hdrFormat = format;
+        this.hdr10PlusReported = hdr10PlusReported;
+    }
+
+    /** False when an HLG request got PQ: Sunshine hosts other than Foundation ignore HLG. */
+    private boolean isStreamHlg() {
+        if (!hdrFormat.isHlg()) {
+            return false;
+        }
+        MediaFormat format = outputFormat;
+        if (MoonBridge.getNegotiatedDynamicHdrFormat() == HdrFormat.WIRE_UNKNOWN && format != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+            return format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) == MediaFormat.COLOR_TRANSFER_HLG;
+        }
+        return true;
+    }
+
+    private HdrFormat getActualHdrFormat() {
+        return HdrFormat.actual(hdrFormat, MoonBridge.getNegotiatedDynamicHdrFormat(), isStreamHlg(),
+                dolbyVisionConfigured, hdr10PlusConfigured);
+    }
+
+    private boolean isTenBitStream() {
+        return (videoFormat & MoonBridge.VIDEO_FORMAT_MASK_10BIT) != 0;
+    }
+
+    /** What the picture is right now, for the performance overlay. */
+    private String describeHdrState() {
+        if (!isTenBitStream()) {
+            return context.getString(R.string.hdr_state_sdr);
+        }
+        if (!hostHdrActive) {
+            return context.getString(R.string.hdr_state_host_off);
+        }
+        HdrFormat actual = getActualHdrFormat();
+        return actual == hdrFormat ? actual.getFullName() :
+                context.getString(R.string.hdr_state_fallback, actual.getFullName(), hdrFormat.getFullName());
+    }
+
+    /** The same in a word, for the simplified overlay. */
+    private String describeHdrStateShort() {
+        return isTenBitStream() && hostHdrActive ? getActualHdrFormat().getShortName() : "SDR";
+    }
+
     public boolean isAv1Supported() {
         return av1Decoder != null;
     }
@@ -590,7 +667,8 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
     }
 
     public int getPreferredColorRange() {
-        if (prefs.fullRange) {
+        // Dolby Vision is only defined for limited range
+        if (prefs.fullRange && !hdrFormat.isDolbyVision()) {
             return MoonBridge.COLOR_RANGE_FULL;
         }
         else {
@@ -739,8 +817,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     getPreferredColorRange() == MoonBridge.COLOR_RANGE_FULL ?
                     MediaFormat.COLOR_RANGE_FULL : MediaFormat.COLOR_RANGE_LIMITED);
 
-            // If the stream is HDR-capable, the decoder will detect transitions in color standards
-            // rather than us hardcoding them into the MediaFormat.
+            // The colors of an HDR-capable stream change with the host's display: see applyHdrColors().
             if ((getActiveVideoFormat() & MoonBridge.VIDEO_FORMAT_MASK_10BIT) == 0) {
                 // Set color format keys when not in HDR mode, since we know they won't change
                 videoFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
@@ -761,11 +838,36 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         return videoFormat;
     }
 
+    /**
+     * Some decoders miss the color description in the stream and show HDR dark and washed out, so name
+     * it here. setHdrMode() restarts the decoder when the host's display enters or leaves HDR.
+     */
+    @TargetApi(Build.VERSION_CODES.N)
+    private void applyHdrColors(MediaFormat format) {
+        // The Dolby decoder is not restarted once the host reports HDR, so it gets the colors at once.
+        if (hostHdrActive || HdrSupport.MIME_DOLBY_VISION.equals(format.getString(MediaFormat.KEY_MIME))) {
+            if (hdrFormat.isHlg() && MoonBridge.getNegotiatedDynamicHdrFormat() == HdrFormat.WIRE_UNKNOWN) {
+                // This host may have sent PQ anyway: leave it to the description in the stream.
+                return;
+            }
+            format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020);
+            format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, hdrFormat.isHlg() ?
+                    MediaFormat.COLOR_TRANSFER_HLG : MediaFormat.COLOR_TRANSFER_ST2084);
+        }
+        else if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+            // Back to SDR after HDR
+            format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT709);
+            format.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_SDR_VIDEO);
+        }
+    }
+
     private void configureAndStartDecoder(MediaFormat format) {
         Log.i("MoonDebug", "[Decoder] configureAndStartDecoder: format=" + format);
         netSpeedMonitor = new NetSpeedMonitor();
         // Set HDR metadata if present
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isTenBitStream()) {
+            applyHdrColors(format);
+            byte[] currentHdrMetadata = this.currentHdrMetadata;
             if (currentHdrMetadata != null) {
                 ByteBuffer hdrStaticInfo = ByteBuffer.allocate(25).order(ByteOrder.LITTLE_ENDIAN);
                 ByteBuffer hdrMetadata = ByteBuffer.wrap(currentHdrMetadata).order(ByteOrder.LITTLE_ENDIAN);
@@ -905,6 +1007,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
 
             refFrameInvalidationActive = refFrameInvalidationHevc;
+
+            dolbyVisionConfigured = false;
+            if (shouldUseDolbyVision()) {
+                if (configureDolbyVisionDecoder()) {
+                    listenForRenderedFrames();
+                    return 0;
+                }
+                LimeLog.warning("No Dolby Vision decoder accepted the stream, using HEVC");
+                dolbyVisionFailed = true;
+            }
         }
         else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0) {
             mimeType = "video/av01";
@@ -932,10 +1044,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean stackedTry = prefs.enhancedLowLatencyDecoding &&
                 MediaCodecHelper.decoderSupportsAndroidRLowLatency(selectedDecoderInfo, mimeType);
 
+        // Read HDR10+ metadata when the host sends it; a decoder that refuses gets plain HDR10.
+        hdr10PlusConfigured = hdr10PlusReported && isTenBitStream() && isHdr10PlusInStream();
+
         for (int tryNumber = stackedTry ? -1 : 0;; tryNumber++) {
             LimeLog.info("Decoder configuration try: "+tryNumber);
 
             MediaFormat mediaFormat = createBaseMediaFormat(mimeType);
+            if (hdr10PlusConfigured) {
+                mediaFormat.setInteger(MediaFormat.KEY_PROFILE, HdrSupport.hdr10PlusProfile(mimeType));
+            }
 
             // This will try low latency options until we find one that works (or we give up).
             boolean newFormat = tryNumber < 0 ?
@@ -943,9 +1061,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     MediaCodecHelper.setDecoderLowLatencyOptions(mediaFormat, selectedDecoderInfo, tryNumber);
 
             // Throw the underlying codec exception on the last attempt if the caller requested it
-            if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat, !newFormat && throwOnCodecError)) {
+            if (tryConfigureDecoder(selectedDecoderInfo, mediaFormat, !newFormat && !hdr10PlusConfigured && throwOnCodecError)) {
                 // Success!
                 break;
+            }
+
+            if (!newFormat && hdr10PlusConfigured) {
+                LimeLog.warning("Decoder refused HDR10+, trying HDR10");
+                hdr10PlusConfigured = false;
+                tryNumber = stackedTry ? -2 : -1;
+                continue;
             }
 
             if (!newFormat) {
@@ -954,6 +1079,97 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
             }
         }
 
+        listenForRenderedFrames();
+        return 0;
+    }
+
+    /** With Dolby Vision 8.1 the host sends HDR10+ too when we reported it. */
+    private boolean isHdr10PlusInStream() {
+        int negotiated = MoonBridge.getNegotiatedDynamicHdrFormat();
+        return negotiated == HdrFormat.HDR10_PLUS.getWireValue() || negotiated == HdrFormat.DOLBY_VISION_81.getWireValue();
+    }
+
+    private boolean isDolbyVisionNegotiated() {
+        return hdrFormat.isDolbyVision() && isTenBitStream() &&
+                MoonBridge.getNegotiatedDynamicHdrFormat() == hdrFormat.getWireValue();
+    }
+
+    private boolean shouldUseDolbyVision() {
+        // Until the host has reported its display's state, assume the HDR it agreed to.
+        return isDolbyVisionNegotiated() && !dolbyVisionFailed && (hostHdrActive || !hostHdrKnown);
+    }
+
+    private boolean configureDolbyVisionDecoder() {
+        MediaCodecInfo decoder = HdrSupport.findDolbyVisionDecoder(initialWidth, initialHeight, refreshRate, hdrFormat.isHlg());
+        if (decoder == null) {
+            return false;
+        }
+        String mimeType = HdrSupport.MIME_DOLBY_VISION;
+        adaptivePlayback = MediaCodecHelper.decoderSupportsAdaptivePlayback(decoder, mimeType);
+        fusedIdrFrame = MediaCodecHelper.decoderSupportsFusedIdrFrame(decoder, mimeType);
+        hdr10PlusConfigured = false;
+        byte[] record = DolbyVision.configurationRecord(initialWidth, initialHeight, refreshRate, prefs.bitrate, hdrFormat.isHlg());
+
+        // Decoders differ in how they want to be told: with the record and OPPO's key, the key alone, neither.
+        for (int signaling = record != null ? 0 : 1; signaling < 3; signaling++) {
+            boolean moreOptions = true;
+            for (int tryNumber = 0; moreOptions; tryNumber++) {
+                LimeLog.info("Dolby Vision configuration try: " + signaling + "/" + tryNumber);
+                MediaFormat format = createBaseMediaFormat(mimeType);
+                format.setInteger(MediaFormat.KEY_PROFILE, HdrSupport.DOLBY_VISION_PROFILE_8);
+                if (signaling == 0) {
+                    format.setByteBuffer("csd-0", ByteBuffer.wrap(record));
+                }
+                if (signaling < 2) {
+                    format.setInteger(DolbyVision.KEY_COLOR_MODE, 1);
+                }
+                moreOptions = MediaCodecHelper.setDecoderLowLatencyOptions(format, decoder, tryNumber);
+                if (tryConfigureDecoder(decoder, format, false)) {
+                    framesOutAtConfigure = numFramesOut;
+                    dolbyVisionFirstInputMs = 0;
+                    dolbyVisionProven = false;
+                    dolbyVisionConfigured = true;
+                    dolbyVisionDecoderName = decoder.getName();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * True when the Dolby Vision decoder took frames but gave none back in time: a black screen, without
+     * any error. It then also arranges the switch to HEVC, for the next recovery check of this thread.
+     */
+    private boolean isDolbyVisionStalled() {
+        if (!dolbyVisionConfigured || dolbyVisionProven) {
+            return false;
+        }
+        if (numFramesOut > framesOutAtConfigure) {
+            dolbyVisionProven = true;
+            return false;
+        }
+        if (dolbyVisionFirstInputMs == 0 ||
+                SystemClock.uptimeMillis() - dolbyVisionFirstInputMs < DOLBY_VISION_OUTPUT_TIMEOUT_MS) {
+            return false;
+        }
+        LimeLog.warning("The Dolby Vision decoder shows nothing, using HEVC");
+        dolbyVisionFailed = true;
+        dolbyVisionProven = true;
+        requestDecoderRecreation();
+        return true;
+    }
+
+    private void requestDecoderRecreation() {
+        if (stopping) {
+            return;
+        }
+        recreateDecoder = true;
+        codecRecoveryAttempts = 0;
+        codecRecoveryType.set(CR_RECOVERY_TYPE_RESET);
+    }
+
+    private void listenForRenderedFrames() {
         if (USE_FRAME_RENDER_TIME && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             videoDecoder.setOnFrameRenderedListener(new MediaCodec.OnFrameRenderedListener() {
                 @Override
@@ -967,8 +1183,6 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 }
             }, null);
         }
-
-        return 0;
     }
 
     /**
@@ -1076,6 +1290,16 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     LimeLog.info("Codec recovery attempt: "+codecRecoveryAttempts);
                 }
 
+                if (dolbyVisionConfigured && codecRecoveryAttempts >= 3) {
+                    LimeLog.warning("The Dolby Vision decoder keeps failing, using HEVC");
+                    dolbyVisionFailed = true;
+                    recreateDecoder = true;
+                }
+                if (recreateDecoder && codecRecoveryType.get() != CR_RECOVERY_TYPE_NONE) {
+                    // Straight to the last step below
+                    codecRecoveryType.set(CR_RECOVERY_TYPE_RESET);
+                }
+
                 // For "recoverable" exceptions, we can just stop, reconfigure, and restart.
                 if (codecRecoveryType.get() == CR_RECOVERY_TYPE_RESTART) {
                     LimeLog.warning("Trying to restart decoder after CodecException");
@@ -1100,7 +1324,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
                 // For "non-recoverable" exceptions on L+, we can call reset() to recover
                 // without having to recreate the entire decoder again.
-                if (codecRecoveryType.get() == CR_RECOVERY_TYPE_RESET && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                if (codecRecoveryType.get() == CR_RECOVERY_TYPE_RESET && !recreateDecoder && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                     LimeLog.warning("Trying to reset decoder after CodecException");
                     try {
                         videoDecoder.reset();
@@ -1124,6 +1348,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                 // throw away the old decoder and reinitialize a new one from scratch.
                 if (codecRecoveryType.get() == CR_RECOVERY_TYPE_RESET) {
                     LimeLog.warning("Trying to recreate decoder after CodecException");
+                    recreateDecoder = false;
                     videoDecoder.release();
 
                     try {
@@ -1506,7 +1731,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
 
         try {
             // If we don't have an input buffer index yet, fetch one now
-            while (nextInputBufferIndex < 0 && !stopping) {
+            while (nextInputBufferIndex < 0 && !stopping && !isDolbyVisionStalled()) {
                 nextInputBufferIndex = videoDecoder.dequeueInputBuffer(10000);
             }
 
@@ -1666,14 +1891,30 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         // HDR metadata is only supported in Android 7.0 and later, so don't bother
         // restarting the codec on anything earlier than that.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            if (currentHdrMetadata != null && (!enabled || hdrMetadata == null)) {
-                currentHdrMetadata = null;
-            }
-            else if (enabled && hdrMetadata != null && !Arrays.equals(currentHdrMetadata, hdrMetadata)) {
-                currentHdrMetadata = hdrMetadata;
-            }
-            else {
+            byte[] newHdrMetadata = enabled ? hdrMetadata : null;
+            // A Dolby Vision decoder was chosen before the host's first report: that one always counts.
+            boolean checkDolbyVision = dolbyVisionConfigured && !hostHdrKnown;
+            hostHdrKnown = true;
+            if (hostHdrActive == enabled && Arrays.equals(currentHdrMetadata, newHdrMetadata) && !checkDolbyVision) {
                 // Nothing to do
+                return;
+            }
+            hostHdrActive = enabled;
+            currentHdrMetadata = newHdrMetadata;
+
+            if (!isTenBitStream()) {
+                // The host's display may be in HDR while the stream is SDR
+                return;
+            }
+
+            if (dolbyVisionConfigured && enabled) {
+                // The Dolby data in the stream replaces this metadata, and some of these decoders
+                // stay black after a restart.
+                return;
+            }
+            if (dolbyVisionConfigured || shouldUseDolbyVision()) {
+                // The host's display left HDR (or is back): that is another decoder
+                requestDecoderRecreation();
                 return;
             }
 
@@ -1695,8 +1936,15 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
         boolean codecRecovered;
 
         try {
+            int length = nextInputBuffer.position();
+            if (dolbyVisionConfigured && (codecFlags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
+                length = DolbyVision.lengthWithoutPadding(nextInputBuffer, length);
+                if (dolbyVisionFirstInputMs == 0) {
+                    dolbyVisionFirstInputMs = SystemClock.uptimeMillis();
+                }
+            }
             videoDecoder.queueInputBuffer(nextInputBufferIndex,
-                    0, nextInputBuffer.position(),
+                    0, length,
                     timestampUs, codecFlags);
 
             // We need a new buffer now
@@ -1819,7 +2067,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     decoder = avcDecoder.getName();
                     simplify_decoder = "H264";
                 } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_H265) != 0) {
-                    decoder = hevcDecoder.getName();
+                    decoder = dolbyVisionConfigured ? dolbyVisionDecoderName : hevcDecoder.getName();
                     simplify_decoder = "H265";
                 } else if ((videoFormat & MoonBridge.VIDEO_FORMAT_MASK_AV1) != 0) {
                     decoder = av1Decoder.getName();
@@ -1836,6 +2084,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     StringBuilder sb = new StringBuilder();
                     sb.append(context.getString(R.string.perf_overlay_streamdetails, currentResolution, fps.totalFps)).append('\n');
                     sb.append(context.getString(R.string.perf_overlay_decoder, decoder)).append('\n');
+                    if (prefs.enableHdr) {
+                        sb.append(context.getString(R.string.perf_overlay_hdr, describeHdrState())).append('\n');
+                    }
                     sb.append(context.getString(R.string.perf_overlay_incomingfps, fps.receivedFps)).append('\n');
                     sb.append(context.getString(R.string.perf_overlay_renderingfps, fps.renderedFps)).append('\n');
                     sb.append(context.getString(R.string.perf_overlay_netdrops,
@@ -1908,6 +2159,7 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                     data.put("@data11", String.format(Locale.getDefault(), "%.2fMB/s", relinputRateMBps)); // 真实输入流量速率);
                     data.put("@data12", String.format(Locale.getDefault(), "%.2fMB/s", reloutputRateMBps)); // 真实输出流量速率);
                     data.put("@data13", currentResolution); // 实时解码输出分辨率
+                    data.put("@data19", describeHdrStateShort()); // HDR 格式
                     // EasyTier: @data14-17, and @data11/12 from the tunnel's own counters
                     com.limelight.heokami.easytier.EasyTierStreamMonitor.templateValues(context,
                             lastPayloadMBps(inputRateMBps, audioInputRateMBps), data);
@@ -1915,6 +2167,9 @@ public class MediaCodecDecoderRenderer extends VideoDecoderRenderer implements C
                             com.limelight.heokami.easytier.EasyTierStreamMonitor.templateFlags());
                     if (com.limelight.heokami.mic.FoundationMicrophone.isRecording()) {
                         flags.add(TemplateRenderer.FLAG_MIC);
+                    }
+                    if (prefs.enableHdr) {
+                        flags.add(TemplateRenderer.FLAG_HDR);
                     }
                     // For the overlay's state icons (@icon(net), @icon(route), …).
                     com.limelight.heokami.perf.PerfStatus.update((int) (rttInfo >> 32),

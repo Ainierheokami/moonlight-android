@@ -5,6 +5,8 @@ import com.limelight.heokami.BackgroundStreamMode;
 import com.limelight.heokami.BackgroundStreamTimer;
 import com.limelight.utils.FloatingPanelTouchRouter;
 import com.limelight.binding.input.touch.TwoFingerTapDetector;
+import com.limelight.heokami.hdr.HdrFormat;
+import com.limelight.heokami.hdr.HdrSupport;
 import com.limelight.heokami.hostdisplay.HostDisplaySelection;
 import com.limelight.heokami.hostdisplay.HostDisplayStore;
 import com.limelight.heokami.touchtest.TouchTestConnection;
@@ -810,7 +812,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         MediaCodecHelper.initialize(this, glPrefs.glRenderer);
 
         // Check if the user has enabled HDR
-        boolean willStreamHdr = shouldStreamHdr(true);
+        boolean willStreamHdr = shouldStreamHdr(appSupportsHdr, true);
 
         // Check if the user has enabled performance stats overlay
         if (prefConfig.enablePerfOverlay || prefConfig.enableSimplifyPerfOverlay) {
@@ -843,9 +845,12 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 this);
 
         // Don't stream HDR if the decoder can't support it
-        if (willStreamHdr && !decoderRenderer.isHevcMain10Hdr10Supported() && !decoderRenderer.isAv1Main10Supported()) {
+        HdrFormat.Device hdrDevice = willStreamHdr ? getHdrDevice() : null;
+        HdrFormat hdrFormat = willStreamHdr ? prepareHdr(hdrDevice, true) : null;
+        if (willStreamHdr && hdrFormat == null) {
             willStreamHdr = false;
-            AppToast.makeText(this, "Decoder does not support HDR10 profile", AppToast.LENGTH_LONG).show();
+            AppToast.makeText(this, prefConfig.videoFormat == PreferenceConfiguration.FormatOption.FORCE_H264 ?
+                    R.string.hdr_needs_hevc : R.string.hdr_no_decoder, AppToast.LENGTH_LONG).show();
         }
 
         // Display a message to the user if HEVC was forced on but we still didn't find a decoder
@@ -866,7 +871,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_H265_MAIN10;
             }
         }
-        if (decoderRenderer.isAv1Supported()) {
+        // The host sends HDR Vivid and Dolby Vision with HEVC only
+        if (decoderRenderer.isAv1Supported() && !(willStreamHdr && hdrFormat.getNeedsHevc())) {
             supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_AV1_MAIN8;
             if (willStreamHdr && decoderRenderer.isAv1Main10Supported()) {
                 supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_AV1_MAIN10;
@@ -928,7 +934,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         applyStreamEnhanceSuppressVideoMode();
         chosenFrameRate = Math.min(chosenFrameRate, prefConfig.fps);
 
-        StreamConfiguration config = new StreamConfiguration.Builder()
+        StreamConfiguration.Builder configBuilder = new StreamConfiguration.Builder()
                 .setResolution(prefConfig.width, prefConfig.height)
                 .setLaunchRefreshRate(prefConfig.fps)
                 .setRefreshRate(chosenFrameRate)
@@ -946,8 +952,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 .setAudioConfiguration(prefConfig.audioConfiguration)
                 .setColorSpace(decoderRenderer.getPreferredColorSpace())
                 .setColorRange(decoderRenderer.getPreferredColorRange())
-                .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
-                .build();
+                .setPersistGamepadsAfterDisconnect(!prefConfig.multiController);
+        if (willStreamHdr) {
+            addHdrSettings(configBuilder, hdrFormat, hdrDevice);
+        }
+        StreamConfiguration config = configBuilder.build();
 
         // Initialize the connection
         conn = touchTestMode
@@ -5436,30 +5445,62 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
     }
 
-    private boolean shouldStreamHdr(boolean showWarnings) {
-        if (!prefConfig.enableHdr || !lastAppWasHdr) {
+    /** What this device can do in HDR, once decoderRenderer has chosen its decoders. */
+    private HdrFormat.Device getHdrDevice() {
+        return new HdrFormat.Device(
+                HdrSupport.displayTypes(getWindowManager().getDefaultDisplay()),
+                decoderRenderer.isHevcMain10Hdr10Supported(),
+                decoderRenderer.isAv1Main10Supported(),
+                decoderRenderer.isHdr10PlusSupported(),
+                HdrSupport.findDolbyVisionDecoder(prefConfig.width, prefConfig.height, prefConfig.fps, false) != null,
+                HdrSupport.findDolbyVisionDecoder(prefConfig.width, prefConfig.height, prefConfig.fps, true) != null);
+    }
+
+    /**
+     * Picks the HDR format from the setting and what the device can do, and tells the decoder. Null when
+     * no format works, so the stream has to be SDR.
+     */
+    private HdrFormat prepareHdr(HdrFormat.Device device, boolean showWarnings) {
+        HdrFormat chosen = HdrFormat.fromId(prefConfig.hdrFormat);
+        HdrFormat format = HdrFormat.resolve(chosen, device);
+        LimeLog.info("HDR format: setting=" + prefConfig.hdrFormat + " used=" + format + " " + device);
+        if (format != null) {
+            boolean hdr10Plus = (HdrFormat.capsFor(format, device) & HdrFormat.HDR10_PLUS.getCaps()) != 0;
+            decoderRenderer.setHdrFormat(format, hdr10Plus);
+            if (showWarnings && chosen != null && chosen != format) {
+                AppToast.makeText(this, getString(R.string.hdr_format_replaced, chosen.getFullName(),
+                        format.getFullName()), AppToast.LENGTH_LONG).show();
+            }
+        }
+        return format;
+    }
+
+    private void addHdrSettings(StreamConfiguration.Builder builder, HdrFormat format, HdrFormat.Device device) {
+        builder.setDynamicHdr(HdrFormat.capsFor(format, device), format.getPreference(), format.isHlg() ? 1 : 0);
+        builder.setHdrBrightnessQuery(HdrSupport.brightnessQuery(getWindowManager().getDefaultDisplay()));
+    }
+
+    private boolean shouldStreamHdr(boolean appSupportsHdr, boolean showWarnings) {
+        if (!prefConfig.enableHdr || !appSupportsHdr) {
             return false;
         }
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             if (showWarnings) {
-                AppToast.makeText(this, "HDR requires Android 7.0 or later", AppToast.LENGTH_LONG).show();
+                AppToast.makeText(this, R.string.hdr_needs_android_7, AppToast.LENGTH_LONG).show();
             }
             return false;
         }
 
         Display display = getWindowManager().getDefaultDisplay();
-        Display.HdrCapabilities hdrCaps = display.getHdrCapabilities();
-        if (hdrCaps != null) {
-            for (int hdrType : hdrCaps.getSupportedHdrTypes()) {
-                if (hdrType == Display.HdrCapabilities.HDR_TYPE_HDR10) {
-                    return true;
-                }
+        for (HdrFormat format : HdrFormat.values()) {
+            if (format.shownBy(HdrSupport.displayTypes(display))) {
+                return true;
             }
         }
 
         if (showWarnings) {
-            AppToast.makeText(this, "Display does not support HDR10", AppToast.LENGTH_LONG).show();
+            AppToast.makeText(this, R.string.hdr_no_display, AppToast.LENGTH_LONG).show();
         }
         return false;
     }
@@ -5944,7 +5985,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         }
         applyStreamEnhanceSuppressVideoMode();
 
-        boolean willStreamHdr = shouldStreamHdr(false);
+        boolean willStreamHdr = shouldStreamHdr(lastAppWasHdr, false);
 
         // 重新初始化 decoderRenderer
         decoderRenderer = new MediaCodecDecoderRenderer(
@@ -5964,6 +6005,10 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             this
         );
 
+        HdrFormat.Device hdrDevice = willStreamHdr ? getHdrDevice() : null;
+        HdrFormat hdrFormat = willStreamHdr ? prepareHdr(hdrDevice, false) : null;
+        willStreamHdr = hdrFormat != null;
+
         // 重新计算 supportedVideoFormats
         int supportedVideoFormats = MoonBridge.VIDEO_FORMAT_H264;
         if (decoderRenderer.isHevcSupported()) {
@@ -5972,7 +6017,8 @@ public class Game extends Activity implements SurfaceHolder.Callback,
                 supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_H265_MAIN10;
             }
         }
-        if (decoderRenderer.isAv1Supported()) {
+        // The host sends HDR Vivid and Dolby Vision with HEVC only
+        if (decoderRenderer.isAv1Supported() && !(willStreamHdr && hdrFormat.getNeedsHevc())) {
             supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_AV1_MAIN8;
             if (willStreamHdr && decoderRenderer.isAv1Main10Supported()) {
                 supportedVideoFormats |= MoonBridge.VIDEO_FORMAT_AV1_MAIN10;
@@ -6007,7 +6053,7 @@ public class Game extends Activity implements SurfaceHolder.Callback,
         // new StreamConfiguration
         LimeLog.info("Starting connection with bitrate: " + prefConfig.bitrate + " Kbps (" + (prefConfig.bitrate/1000) + " Mbps)");
 
-        StreamConfiguration config = new StreamConfiguration.Builder()
+        StreamConfiguration.Builder configBuilder = new StreamConfiguration.Builder()
             .setResolution(prefConfig.width, prefConfig.height)
             .setLaunchRefreshRate(prefConfig.fps)
             .setRefreshRate(chosenFrameRate)
@@ -6025,8 +6071,11 @@ public class Game extends Activity implements SurfaceHolder.Callback,
             .setAudioConfiguration(prefConfig.audioConfiguration)
             .setColorSpace(decoderRenderer.getPreferredColorSpace())
             .setColorRange(decoderRenderer.getPreferredColorRange())
-            .setPersistGamepadsAfterDisconnect(!prefConfig.multiController)
-            .build();
+            .setPersistGamepadsAfterDisconnect(!prefConfig.multiController);
+        if (willStreamHdr) {
+            addHdrSettings(configBuilder, hdrFormat, hdrDevice);
+        }
+        StreamConfiguration config = configBuilder.build();
 
         Log.i("MoonReconnect", "[Game] startConnection hostDisplay=" + prefConfig.hostDisplay
                 + ", forceResume=" + prefConfig.forceResumeCurrentSession

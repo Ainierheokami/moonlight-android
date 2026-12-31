@@ -48,6 +48,14 @@
             android:title="@string/title_enable_hdr"
             android:summary="@string/summary_enable_hdr"
             android:defaultValue="false" />
+        <com.limelight.preferences.SettingsListPreference
+            android:key="list_hdr_format"
+            android:title="@string/title_hdr_format"
+            android:entries="@array/hdr_format_names"
+            android:entryValues="@array/hdr_format_values"
+            android:summary="@string/summary_hdr_format"
+            android:dependency="checkbox_enable_hdr"
+            android:defaultValue="auto" />
         <CheckBoxPreference
             android:key="checkbox_full_range"
             android:title="@string/title_full_range"

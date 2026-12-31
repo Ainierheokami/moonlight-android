@@ -131,6 +131,27 @@
         <item>smooth</item>
     </string-array>
 
+    <!-- Values: HdrFormat.id. StreamSettings leaves out what this device can't show. -->
+    <string-array name="hdr_format_names">
+        <item>@string/hdr_format_auto</item>
+        <item>@string/hdr_format_hdr10</item>
+        <item>@string/hdr_format_hdr10plus</item>
+        <item>@string/hdr_format_dolby</item>
+        <item>@string/hdr_format_vivid</item>
+        <item>@string/hdr_format_hlg</item>
+        <item>@string/hdr_format_dolby_hlg</item>
+        <item>@string/hdr_format_vivid_hlg</item>
+    </string-array>
+    <string-array name="hdr_format_values" translatable="false">
+        <item>auto</item>
+        <item>hdr10</item>
+        <item>hdr10plus</item>
+        <item>dolby</item>
+        <item>vivid</item>
+        <item>hlg</item>
+        <item>dolby_hlg</item>
+        <item>vivid_hlg</item>
+    </string-array>
     <string-array name="video_format_names">
         <item>@string/videoformat_auto</item>
         <item>@string/videoformat_av1always</item>

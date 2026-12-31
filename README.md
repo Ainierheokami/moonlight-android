@@ -56,6 +56,9 @@ Get the `release` APK for normal use. The `debug` APK is for troubleshooting and
 *   **Clipboard sync** [Foundation]: text and images between phone and host.
 *   **File transfer** [Foundation]: send files both ways.
 
+### 🌈 HDR
+*   **HDR formats** [Foundation] [Testing]: HDR10+, Dolby Vision, HLG and HDR Vivid besides HDR10, chosen automatically or by hand. Needs an HDR screen; the performance overlay shows the format in use.
+
 ### 📊 Performance Overlay & Stream Menu
 *   **Performance overlay**: frame rate, bitrate, latency and more, with content and style set by templates.
 *   **Stream menu**: change bitrate, volume and touch mode, switch the virtual gamepad and keyboard, and save or apply presets while streaming.

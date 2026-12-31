@@ -633,7 +633,10 @@ public class NvConnection {
                                 context.riKey.getEncoded(), ib.array(),
                                 context.videoCapabilities,
                                 context.streamConfig.getColorSpace(),
-                                context.streamConfig.getColorRange());
+                                context.streamConfig.getColorRange(),
+                                context.streamConfig.getDynamicHdrCaps(),
+                                context.streamConfig.getDynamicHdrPreference(),
+                                context.streamConfig.getHdrTransfer());
                         
                         if (ret != 0) {
                             LimeLog.severe("MoonBridge.startConnection failed with error: " + ret);

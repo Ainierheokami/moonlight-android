@@ -58,6 +58,7 @@ public class PreferenceConfiguration {
     private static final String SHOW_GUIDE_BUTTON_PREF_STRING = "checkbox_show_guide_button";
     private static final String LEGACY_DISABLE_FRAME_DROP_PREF_STRING = "checkbox_disable_frame_drop";
     private static final String ENABLE_HDR_PREF_STRING = "checkbox_enable_hdr";
+    public static final String HDR_FORMAT_PREF_STRING = "list_hdr_format";
     private static final String ENABLE_PIP_PREF_STRING = "checkbox_enable_pip";
     private static final String ENABLE_PERF_OVERLAY_STRING = "checkbox_enable_perf_overlay";
     private static final String ENHANCED_LOW_LATENCY_DECODING_STRING = "checkbox_enhanced_low_latency_decoding";
@@ -213,6 +214,8 @@ public class PreferenceConfiguration {
     public boolean onlyL3R3;
     public boolean showGuideButton;
     public boolean enableHdr;
+    /** HdrFormat.AUTO or an HdrFormat's id. */
+    public String hdrFormat = com.limelight.heokami.hdr.HdrFormat.AUTO;
     public boolean enablePip;
     public boolean enablePerfOverlay, enableSimplifyPerfOverlay;
     public boolean enhancedLowLatencyDecoding;
@@ -561,6 +564,7 @@ public class PreferenceConfiguration {
                 .remove(FPS_PREF_STRING)
                 .remove(VIDEO_FORMAT_PREF_STRING)
                 .remove(ENABLE_HDR_PREF_STRING)
+                .remove(HDR_FORMAT_PREF_STRING)
                 .remove(UNLOCK_FPS_STRING)
                 .remove(FULL_RANGE_PREF_STRING)
                 .apply();
@@ -751,6 +755,7 @@ public class PreferenceConfiguration {
         config.onlyL3R3 = prefs.getBoolean(ONLY_L3_R3_PREF_STRING, ONLY_L3_R3_DEFAULT);
         config.showGuideButton = prefs.getBoolean(SHOW_GUIDE_BUTTON_PREF_STRING, SHOW_GUIDE_BUTTON_DEFAULT);
         config.enableHdr = prefs.getBoolean(ENABLE_HDR_PREF_STRING, DEFAULT_ENABLE_HDR) && !isShieldAtvFirmwareWithBrokenHdr();
+        config.hdrFormat = prefs.getString(HDR_FORMAT_PREF_STRING, com.limelight.heokami.hdr.HdrFormat.AUTO);
         config.enablePip = prefs.getBoolean(ENABLE_PIP_PREF_STRING, DEFAULT_ENABLE_PIP);
         config.enablePerfOverlay = prefs.getBoolean(ENABLE_PERF_OVERLAY_STRING, DEFAULT_ENABLE_PERF_OVERLAY);
         config.enhancedLowLatencyDecoding = prefs.getBoolean(ENHANCED_LOW_LATENCY_DECODING_STRING, DEFAULT_ENHANCED_LOW_LATENCY_DECODING);

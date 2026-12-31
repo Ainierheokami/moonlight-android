@@ -81,6 +81,13 @@
 \n 請降低位元速率</string>
     <string name="poor_connection_msg">與電腦連線不良</string>
     <string name="perf_overlay_decoder">解碼器：%1$s</string>
+    <string name="perf_overlay_hdr">HDR：%1$s</string>
+    <string name="hdr_state_sdr">未啟用（SDR）</string>
+    <string name="hdr_state_host_off">未生效，主機顯示器沒有處於 HDR 模式</string>
+    <string name="hdr_needs_hevc">HDR 需要 HEVC 或 AV1，但影片編碼設成了 H.264，本次以 SDR 串流</string>
+    <string name="hdr_no_decoder">這台裝置不能解碼 HDR10 影片，本次以 SDR 串流</string>
+    <string name="hdr_no_display">這個螢幕不支援 HDR10，本次以 SDR 串流</string>
+    <string name="hdr_needs_android_7">HDR 需要 Android 7.0 或更高版本，本次以 SDR 串流</string>
     <string name="perf_overlay_incomingfps">網路接收影格速率：%1$.2f FPS</string>
     <string name="perf_overlay_renderingfps">轉譯影格速率：%1$.2f FPS</string>
     <string name="perf_overlay_netdrops">網路丟失影格：%1$.2f%%</string>
@@ -181,7 +188,20 @@
     <string name="title_video_format">變更轉碼器設定</string>
     <string name="summary_video_format">較新的轉碼器可以降低視訊頻寬需求 (若您的裝置支援)。如果主機軟體或 GPU 不支援，轉碼器選取項目可能會被忽略。</string>
     <string name="title_enable_hdr">啟用 HDR (實驗性)</string>
-    <string name="summary_enable_hdr">在遊戲和 GPU 支援時以 HDR 模式串流，HDR 模式需要支援 HEVC Main 10 編碼的 GPU。</string>
+    <string name="summary_enable_hdr">亮處更亮、暗處細節更多、顏色更豐富，在支援 HDR 的遊戲和影片裡才明顯，一般桌面和 SDR 遊戲看起來差不多。需要手機螢幕支援 HDR，主機 GPU 支援 HEVC Main 10 編碼。</string>
+    <string name="title_hdr_format">HDR 格式</string>
+    <string name="summary_hdr_format">一般選自動即可。除 HDR10 外，都需要主機使用基地版 Sunshine。</string>
+    <string name="summary_hdr_format_screen">一般選自動即可。這個螢幕支援：%1$s。除 HDR10 外都需要主機用基地版 Sunshine。</string>
+    <string name="hdr_format_auto">自動（推薦）</string>
+    <string name="hdr_format_hdr10">HDR10</string>
+    <string name="hdr_format_hdr10plus">HDR10+</string>
+    <string name="hdr_format_dolby">杜比視界 8.1</string>
+    <string name="hdr_format_vivid">HDR Vivid（需手機支援）</string>
+    <string name="hdr_format_hlg">HLG</string>
+    <string name="hdr_format_dolby_hlg">杜比視界 8.4（HLG）</string>
+    <string name="hdr_format_vivid_hlg">HDR Vivid HLG（需手機支援）</string>
+    <string name="hdr_state_fallback">%1$s（沒用上 %2$s）</string>
+    <string name="hdr_format_replaced">這台裝置或目前設定無法使用 %1$s，本次改用 %2$s</string>
     <string name="title_enable_perf_overlay">串流時顯示效能資訊</string>
     <string name="summary_enable_perf_overlay">在串流中顯示即時效能資訊</string>
     <string name="title_enable_post_stream_toast">串流後顯示延時資訊</string>

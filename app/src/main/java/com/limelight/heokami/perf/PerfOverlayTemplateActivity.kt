@@ -127,8 +127,10 @@ class PerfOverlayTemplateActivity : Activity() {
             "@data10" to "6.27MB/s", "@data11" to "6.30MB/s", "@data12" to "0.05MB/s", "@data13" to "2560x1440",
             "@data14" to if (route == PerfStatus.ROUTE_DIRECT) "Direct·UDP" else "Relay·TCP", "@data15" to "${rtt - 2}ms",
             "@data16" to "6.40MB/s", "@data17" to "1.04", "@data18" to if (route == PerfStatus.ROUTE_DIRECT) "UDP" else "TCP",
+            "@data19" to "HDR10+",
         )
         val flags = mutableSetOf(com.limelight.heokami.TemplateRenderer.FLAG_EASYTIER, com.limelight.heokami.TemplateRenderer.FLAG_MIC,
+            com.limelight.heokami.TemplateRenderer.FLAG_HDR,
             if (route == PerfStatus.ROUTE_DIRECT) com.limelight.heokami.TemplateRenderer.FLAG_DIRECT else com.limelight.heokami.TemplateRenderer.FLAG_RELAY)
         var text: CharSequence? = com.limelight.heokami.TemplateRenderer.render(input.text.toString(), data, flags)
         text = com.limelight.heokami.mic.MicLevelText.fill(text, true, mic == PerfIcons.MIC_MUTED, state.micLevel, mono)

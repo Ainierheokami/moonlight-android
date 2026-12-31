@@ -38,6 +38,8 @@ import com.limelight.LimeLog;
 import com.limelight.BuildConfig;
 import com.limelight.PcView;
 import com.limelight.R;
+import com.limelight.heokami.hdr.HdrFormat;
+import com.limelight.heokami.hdr.HdrSupport;
 import com.limelight.binding.video.MediaCodecHelper;
 import com.limelight.utils.Dialog;
 import com.limelight.utils.UiHelper;
@@ -45,8 +47,10 @@ import com.limelight.utils.AppToast;
 import com.limelight.utils.UpdateChecker;
 import com.limelight.utils.UpdateMirror;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
@@ -816,26 +820,20 @@ public class StreamSettings extends Activity {
             // Remove HDR preference for devices below Nougat
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
                 LimeLog.info("Excluding HDR toggle based on OS");
+                removePreferenceByKey(PreferenceConfiguration.HDR_FORMAT_PREF_STRING);
                 removePreferenceByKey("checkbox_enable_hdr");
                 return;
             }
 
-            Display.HdrCapabilities hdrCaps = display.getHdrCapabilities();
-
-            // We must now ensure our display is compatible with HDR10
-            boolean foundHdr10 = false;
-            if (hdrCaps != null) {
-                // getHdrCapabilities() returns null on Lenovo Lenovo Mirage Solo (vega), Android 8.0
-                for (int hdrType : hdrCaps.getSupportedHdrTypes()) {
-                    if (hdrType == Display.HdrCapabilities.HDR_TYPE_HDR10) {
-                        foundHdr10 = true;
-                        break;
-                    }
-                }
+            java.util.Set<Integer> hdrTypes = HdrSupport.displayTypes(display);
+            boolean foundHdr = false;
+            for (HdrFormat format : HdrFormat.values()) {
+                foundHdr |= format.shownBy(hdrTypes);
             }
 
-            if (!foundHdr10) {
+            if (!foundHdr) {
                 LimeLog.info("Excluding HDR toggle based on display capabilities");
+                removePreferenceByKey(PreferenceConfiguration.HDR_FORMAT_PREF_STRING);
                 removePreferenceByKey("checkbox_enable_hdr");
             }
             else if (PreferenceConfiguration.isShieldAtvFirmwareWithBrokenHdr()) {
@@ -845,6 +843,38 @@ public class StreamSettings extends Activity {
                 hdrPref.setChecked(false);
                 hdrPref.setSummary("Update the firmware on your NVIDIA SHIELD Android TV to enable HDR");
             }
+            else {
+                configureHdrFormats(hdrTypes);
+            }
+        }
+
+        /** Lists the formats this device can show (and the chosen one), and names the screen's in the summary. */
+        private void configureHdrFormats(java.util.Set<Integer> hdrTypes) {
+            ListPreference list = (ListPreference) findPreference(PreferenceConfiguration.HDR_FORMAT_PREF_STRING);
+            if (list == null) {
+                return;
+            }
+            boolean dolbyVisionDecoder = HdrSupport.hasDolbyVisionDecoder();
+            List<CharSequence> names = new ArrayList<>();
+            List<CharSequence> values = new ArrayList<>();
+            StringBuilder screen = new StringBuilder();
+            for (int i = 0; i < list.getEntryValues().length; i++) {
+                String value = list.getEntryValues()[i].toString();
+                HdrFormat format = HdrFormat.fromId(value);
+                boolean works = format == null ||
+                        (format.shownBy(hdrTypes) && (!format.isDolbyVision() || dolbyVisionDecoder));
+                if (works || value.equals(list.getValue())) {
+                    names.add(list.getEntries()[i]);
+                    values.add(value);
+                }
+                if (works && (format == HdrFormat.HDR10 || format == HdrFormat.HDR10_PLUS ||
+                        format == HdrFormat.HLG || format == HdrFormat.DOLBY_VISION_81)) {
+                    screen.append(screen.length() > 0 ? " / " : "").append(list.getEntries()[i]);
+                }
+            }
+            list.setEntries(names.toArray(new CharSequence[0]));
+            list.setEntryValues(values.toArray(new CharSequence[0]));
+            list.setSummary(getString(R.string.summary_hdr_format_screen, screen));
         }
 
         private void configureResolutionAndFrameRate(Display display) {

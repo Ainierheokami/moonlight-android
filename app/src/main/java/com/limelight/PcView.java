@@ -1319,7 +1319,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                     return true;
                 }
 
-                ServerHelper.doStart(this, new NvApp("app", computer.details.runningGameId, false), computer.details, managerBinder);
+                ServerHelper.doStart(this, new NvApp("app", computer.details.runningGameId,
+                        com.limelight.heokami.hdr.HdrSupport.runningAppSupportsHdr(this, computer.details)), computer.details, managerBinder);
                 return true;
 
             case QUIT_ID:
@@ -1445,7 +1446,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                    return true;
                }
 
-               ServerHelper.doStart(this, new NvApp("app", computer.details.runningGameId, false), computer.details, managerBinder);
+               ServerHelper.doStart(this, new NvApp("app", computer.details.runningGameId,
+                        com.limelight.heokami.hdr.HdrSupport.runningAppSupportsHdr(this, computer.details)), computer.details, managerBinder);
                return true;
 
            case QUIT_ID:
@@ -1550,7 +1552,8 @@ public class PcView extends Activity implements AdapterFragmentCallbacks {
                             AppToast.makeText(PcView.this, getResources().getString(R.string.error_manager_not_running), AppToast.LENGTH_LONG).show();
                             return;
                         }
-                        ServerHelper.doStart(PcView.this, new NvApp("app", computer.details.runningGameId, false), computer.details, managerBinder);
+                        ServerHelper.doStart(PcView.this, new NvApp("app", computer.details.runningGameId,
+                                com.limelight.heokami.hdr.HdrSupport.runningAppSupportsHdr(PcView.this, computer.details)), computer.details, managerBinder);
                     }
                 });
                 addComputerAction(actionList, actionHandle, R.string.applist_menu_quit, false, new Runnable() {

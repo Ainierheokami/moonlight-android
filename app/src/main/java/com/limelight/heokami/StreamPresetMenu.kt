@@ -29,6 +29,7 @@ object StreamPresetMenu {
         "checkbox_enable_sops",
         "checkbox_host_audio",
         "checkbox_enable_hdr",
+        "list_hdr_format",
         "video_format",
         "checkbox_stream_enhance_use_vdd",
         "list_host_screen_combination",

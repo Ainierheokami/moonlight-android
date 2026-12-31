@@ -392,7 +392,12 @@ public class MoonBridge {
                                               int clientRefreshRateX100,
                                               byte[] riAesKey, byte[] riAesIv,
                                               int videoCapabilities,
-                                              int colorSpace, int colorRange);
+                                              int colorSpace, int colorRange,
+                                              int dynamicHdrCaps, int dynamicHdrPreference,
+                                              int hdrTransfer);
+
+    /** The dynamic HDR format Foundation Sunshine chose for this stream (HdrFormat.wireValue), 0 for none, -1 when the host didn't say. */
+    public static native int getNegotiatedDynamicHdrFormat();
 
     public static native void stopConnection();
 
